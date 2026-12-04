@@ -9,7 +9,7 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 ├─ SQLite (джерело правди офлайн)     ⇄ sync ⇄    ├─ api: FastAPI (Python 3.12, uv)
 ├─ calc.ts: детермінований розрахунок              │   ├─ CRUD + /sync/pull, /sync/push
 ├─ сканер штрихкодів (expo-camera)        ──►      │   ├─ /catalog/* → кеш → OFF API
-└─ UI: Сьогодні / Перевірка / Мої продукти         │   └─ [пізніше] /voice, /parse
+└─ UI: головний екран + чат додавання, меню ☰    │   └─ [пізніше] /voice, /parse
                                                     ├─ postgres 17 (+ pg_trgm)
    HTTPS через `tailscale serve`                    ├─ backup (щоденний pg_dump)
    https://vivobook-server.<tailnet>.ts.net         └─ [пізніше] ollama, whisper
@@ -18,7 +18,7 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 Ключові рішення:
 - **Офлайн-синхронізація:** телефон працює з локальною SQLite. Записи мають клієнтські UUID, `updated_at`, `deleted_at` (м'яке видалення) та серверний монотонний `server_seq`. Синхронізація: `push` локальних змін, потім `pull` після курсора. Конфлікти вирішуються за принципом last-write-wins по `updated_at`.
 - **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
-- **Єдиний екран «Перевірка запису» (у коді — draft)** для всіх способів додавання: ручний вибір, штрихкод, «повторити вчорашнє», а пізніше голос. Голосовий конвеєр потім просто заповнюватиме той самий draft.
+- **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, штрихкод, картка продукту з OFF, а пізніше голос. Фразу зараз розбирає детермінований парсер (`domain/parse.ts`, `features/phrase.ts`); у Фазі 6 його замінить серверний `/parse` з тим самим виглядом відповіді. Інші екрани передають обраний продукт у чат через `features/draft.tsx`. Нічого не записується без «Записати».
 - **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає. Адреса сервера вшита в збірку застосунку, підключення автоматичне.
 - **Акаунти:** логін і пароль, сесійний токен у Keychain, усі дані прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)).
 
@@ -86,7 +86,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph App["app/src"]
-    UI["features/*<br/>Сьогодні · Додати · Перевірка запису ·<br/>Мої продукти · Налаштування"]
+    UI["features/*<br/>Головний екран · Чат додавання · Меню ☰ ·<br/>Мої продукти · Налаштування"]
     Domain["domain/<br/>calc.ts · goals.ts · types"]
     Repo["db/<br/>SQL-схема + репозиторії"]
     Sync["sync/<br/>dirty-рядки · push/pull · курсор"]
@@ -248,8 +248,8 @@ sequenceDiagram
     U->>A: adopt: моя назва, синоніми, порція
     A->>L: INSERT products, aliases, portions (dirty)
   end
-  A->>U: Перевірка запису: продукт + грами
-  U->>A: Зберегти
+  A->>U: Чат: продукт + грами
+  U->>A: Записати
   A->>A: calc.ts → ккал/Б/Ж/В
   A->>L: INSERT log_entries зі знімком
   A-)S: sync push (у фоні, коли є зв'язок)
@@ -297,8 +297,8 @@ sequenceDiagram
   S->>M: текст + aliases, JSON Schema
   M-->>S: {items:[{name, qty, unit}]}
   S->>P: matcher: alias → pg_trgm → catalog
-  S-->>A: Перевірка запису (status: matched/ambiguous/unknown)
-  U->>A: перевіряю, Зберегти
+  S-->>A: відповідь у чаті (status: matched/ambiguous/unknown)
+  U->>A: перевіряю, Записати
   Note over A: далі той самий шлях, що й для ручного запису
 ```
 

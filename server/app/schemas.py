@@ -333,11 +333,15 @@ Username = Annotated[
 DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 
 
+# Short and simple on purpose: the server is reachable only inside the tailnet (ADR 0007).
+PASSWORD_MIN_LENGTH = 4
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     username: Username = Field(description="3–32 characters: a–z, 0–9, dot, dash, underscore")
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=128)
     device_name: DeviceName | None = None
 
 

@@ -59,9 +59,13 @@ def test_register_validates_and_rejects_duplicates(anon_client):
     assert taken.status_code == 409
 
     for username, password in [("ab", PASSWORD), ("ol ena", PASSWORD), ("ім'я", PASSWORD),
-                               ("olena2", "short")]:  # fmt: skip
+                               ("olena2", "abc")]:  # fmt: skip
         resp = anon_client.post(REGISTER, json={"username": username, "password": password})
         assert resp.status_code == 422, (username, resp.text)
+
+    # Four characters are enough, with no rules about what they are.
+    short = anon_client.post(REGISTER, json={"username": "olena3", "password": "1234"})
+    assert short.status_code == 201, short.text
 
 
 def test_registration_can_be_closed(anon_client, monkeypatch):

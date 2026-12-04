@@ -13,7 +13,7 @@ import { PortionsEditor, newPortion, type PortionForm } from '@/features/portion
 import { deleteFood, saveRecipe, type RecipeItemForm } from '@/features/save-food';
 import { grams, kcal, numberText, parseNumber } from '@/ui/format';
 import { Button, Card, Field, Label, Row, Screen, SectionHeader, Separator } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import { TOUCH, useTheme } from '@/ui/theme';
 
 export default function RecipeScreen() {
   const t = useTheme();
@@ -86,7 +86,11 @@ export default function RecipeScreen() {
               keyboardType="decimal-pad"
               placeholder="г"
             />
-            <Pressable onPress={() => setItems((list) => list.filter((x) => x.key !== i.key))} hitSlop={8}>
+            <Pressable
+              onPress={() => setItems((list) => list.filter((x) => x.key !== i.key))}
+              accessibilityRole="button"
+              accessibilityLabel="Прибрати інгредієнт"
+              style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: t.danger, fontSize: 20 }}>✕</Text>
             </Pressable>
           </View>

@@ -13,15 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_engine
 from app.models import AuthSession, User
+from app.schemas import PASSWORD_MIN_LENGTH as MIN_PASSWORD
 from app.services import auth
-
-MIN_PASSWORD = 8
 
 
 def _reset_password(username: str) -> int:
     password = getpass.getpass("Новий пароль: ")
     if len(password) < MIN_PASSWORD:
-        print(f"Пароль має бути не коротший за {MIN_PASSWORD} символів", file=sys.stderr)
+        print(f"Пароль має бути не коротший за {MIN_PASSWORD} символи", file=sys.stderr)
         return 1
     if getpass.getpass("Ще раз: ") != password:
         print("Паролі не збігаються", file=sys.stderr)

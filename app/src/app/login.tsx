@@ -12,7 +12,7 @@ import { Button, Card, Field, Label, Screen, Segmented, Title } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
 const USERNAME = /^[a-z0-9._-]{3,32}$/;
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 4; // same as the server (ADR 0007)
 
 function confirm(title: string, message: string): Promise<boolean> {
   if (Platform.OS === 'web') return Promise.resolve(globalThis.confirm?.(`${title}\n\n${message}`) ?? false);
@@ -39,7 +39,7 @@ export default function Login() {
     mode === 'register' && name && !USERNAME.test(name)
       ? 'Логін: 3–32 символи, латинські літери, цифри, крапка, дефіс, підкреслення'
       : mode === 'register' && password && password.length < MIN_PASSWORD
-        ? `Пароль: щонайменше ${MIN_PASSWORD} символів`
+        ? `Пароль: щонайменше ${MIN_PASSWORD} символи`
         : null;
 
   const submit = async () => {

@@ -2,7 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { newId } from '@/db/ids';
 import { Button, Field } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import { TOUCH, useTheme } from '@/ui/theme';
 
 export interface PortionForm {
   key: string;
@@ -22,7 +22,11 @@ export function PortionsEditor({ value, onChange }: { value: PortionForm[]; onCh
         <View key={p.key} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Field style={{ flex: 2 }} placeholder="Назва: склянка, тарілка" value={p.name} onChangeText={(name) => set(p.key, { name })} />
           <Field style={{ flex: 1 }} placeholder="г" value={p.grams} onChangeText={(grams) => set(p.key, { grams })} keyboardType="decimal-pad" />
-          <Pressable onPress={() => onChange(value.filter((x) => x.key !== p.key))} hitSlop={8} accessibilityLabel="Прибрати порцію">
+          <Pressable
+            onPress={() => onChange(value.filter((x) => x.key !== p.key))}
+            accessibilityRole="button"
+            accessibilityLabel="Прибрати порцію"
+            style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: t.danger, fontSize: 20 }}>✕</Text>
           </Pressable>
         </View>

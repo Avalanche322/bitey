@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useTheme } from './theme';
+import { TOUCH, useTheme } from './theme';
 
 export function Screen({ children, scroll = true, edges }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[] }) {
   const t = useTheme();
@@ -95,7 +95,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
-        kind === 'plain' && { paddingHorizontal: 0, minHeight: 0, paddingVertical: 6 },
+        kind === 'plain' && { paddingHorizontal: 0, minHeight: TOUCH },
         style,
       ]}>
       <Text style={{ color: fg, fontSize: 17, fontWeight: '600' }}>{title}</Text>
@@ -137,6 +137,7 @@ export function Segmented<T extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(o.value)}
+            hitSlop={{ top: 2, bottom: 2 }}
             style={[styles.segment, active && { backgroundColor: t.card }]}>
             <Text style={{ color: t.text, fontWeight: active ? '600' : '400', fontSize: 14 }} numberOfLines={1}>
               {o.label}
@@ -199,6 +200,9 @@ export function Chip({ title, onPress, active }: { title: string; onPress: () =>
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      hitSlop={{ top: 6, bottom: 6 }}
       style={[styles.chip, { borderColor: active ? t.accent : t.border, backgroundColor: active ? t.accent : 'transparent' }]}>
       <Text style={{ color: active ? t.accentText : t.text, fontSize: 14 }}>{title}</Text>
     </Pressable>
@@ -218,8 +222,9 @@ const styles = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17 },
   segmented: { flexDirection: 'row', borderRadius: 9, padding: 2 },
-  segment: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 7 },
+  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: TOUCH - 4, borderRadius: 7 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 44 },
-  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  // 32 pt tall plus 6 pt of touch slop above and below: a 44 pt target without a bulky chip.
+  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, minHeight: 32, justifyContent: 'center' },
 });
