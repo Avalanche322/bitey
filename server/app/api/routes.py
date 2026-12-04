@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from sqlalchemy import select, text
 
 from app import models, schemas
-from app.api import auth, catalog, sync
+from app.api import ai, auth, catalog, sync
 from app.api.crud import crud_router
 from app.api.deps import CurrentUser, SessionDep
 
@@ -55,4 +55,5 @@ for _model, _schemas, _prefix, _tag in _RESOURCES:
 
 api_router.include_router(auth.router)
 api_router.include_router(catalog.router)
+api_router.include_router(ai.router)
 api_router.include_router(sync.router)

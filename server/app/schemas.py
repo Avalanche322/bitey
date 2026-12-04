@@ -233,6 +233,28 @@ class Health(BaseModel):
     database: Literal["ok"]
 
 
+# ---------- phrase parsing and speech (docs/adr/0008-local-llm-and-whisper.md) ----------
+
+
+class ParseRequest(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class ParsedItemRead(BaseModel):
+    food: str
+    qty: float | None
+    unit: Literal["g", "kg", "ml", "l", "pcs", "portion"] | None
+    portion: str | None
+
+
+class ParseResponse(BaseModel):
+    items: list[ParsedItemRead]
+
+
+class TranscribeResponse(BaseModel):
+    text: str
+
+
 # ---------- sync (docs/adr/0002-offline-first-sync.md) ----------
 
 SyncTable = Literal[

@@ -9,16 +9,17 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 ├─ SQLite (джерело правди офлайн)     ⇄ sync ⇄    ├─ api: FastAPI (Python 3.12, uv)
 ├─ calc.ts: детермінований розрахунок              │   ├─ CRUD + /sync/pull, /sync/push
 ├─ сканер штрихкодів (expo-camera)        ──►      │   ├─ /catalog/* → кеш → OFF API
-└─ UI: головний екран + чат додавання, меню ☰    │   └─ [пізніше] /voice, /parse
+└─ UI: головний екран + чат додавання, меню ☰    │   └─ /parse (LLM), /transcribe (голос)
                                                     ├─ postgres 17 (+ pg_trgm)
    HTTPS через `tailscale serve`                    ├─ backup (щоденний pg_dump)
-   https://vivobook-server.<tailnet>.ts.net         └─ [пізніше] ollama, whisper
+   https://vivobook-server.<tailnet>.ts.net         ├─ ollama: qwen3:4b
+                                                    └─ whisper: faster-whisper small
 ```
 
 Ключові рішення:
 - **Офлайн-синхронізація:** телефон працює з локальною SQLite. Записи мають клієнтські UUID, `updated_at`, `deleted_at` (м'яке видалення) та серверний монотонний `server_seq`. Синхронізація: `push` локальних змін, потім `pull` після курсора. Конфлікти вирішуються за принципом last-write-wins по `updated_at`.
 - **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
-- **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, штрихкод, картка продукту з OFF, а пізніше голос. Фразу зараз розбирає детермінований парсер (`domain/parse.ts`, `features/phrase.ts`); у Фазі 6 його замінить серверний `/parse` з тим самим виглядом відповіді. Інші екрани передають обраний продукт у чат через `features/draft.tsx`. Нічого не записується без «Записати».
+- **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, голос, штрихкод, картка продукту з OFF. Фразу розбирає LLM на сервері (`/parse`); без сервера — детермінований парсер (`domain/parse.ts`). Голос сервер перетворює на текст (`/transcribe`, Whisper), далі той самий шлях. LLM лише ділить фразу на продукти й кількості; пошук у моєму каталозі й грами рахує застосунок (`features/phrase.ts`) — [ADR 0008](adr/0008-local-llm-and-whisper.md). Інші екрани передають обраний продукт у чат через `features/draft.tsx`. Нічого не записується без «Записати».
 - **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає. Адреса сервера вшита в збірку застосунку, підключення автоматичне.
 - **Акаунти:** логін і пароль, сесійний токен у Keychain, усі дані прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)).
 
@@ -64,7 +65,7 @@ flowchart LR
     API["api<br/>FastAPI"]
     PG[("postgres 17<br/>+ pg_trgm")]
     Backup["backup<br/>pg_dump щодня"]
-    Ollama["ollama + whisper<br/>(Фаза 6)"]:::later
+    Ollama["ollama · qwen3:4b<br/>whisper · small"]
     Serve --> API
     API --> PG
     Backup --> PG
@@ -103,7 +104,7 @@ flowchart TB
     Services["services/<br/>sync_service · catalog_service"]
     OffClient["off/<br/>client · rate limiter · mapper"]
     Models["models/ + db/<br/>SQLAlchemy 2 · Alembic"]
-    Voice["voice/ (Фаза 6)<br/>stt · llm_parse · matcher"]:::later
+    Voice["ai/<br/>llm (Ollama) · stt (Whisper)"]
     Routers --> Services
     Services --> Models
     Services --> OffClient
@@ -278,7 +279,7 @@ sequenceDiagram
   A->>L: apply changes (LWW), зберегти cursor
 ```
 
-### 6. Сценарій: голос (Фаза 6, для довідки)
+### 6. Сценарій: голос (Фаза 6)
 
 ```mermaid
 sequenceDiagram
@@ -286,20 +287,20 @@ sequenceDiagram
   participant A as App
   participant S as API
   participant W as Whisper
-  participant M as Ollama LLM
-  participant P as Postgres
+  participant M as Ollama (qwen3:4b)
 
-  U->>A: «на сніданок моя вівсянка і два яйця»
-  A->>S: POST /voice (m4a)
-  S->>W: транскрипція
+  U->>A: утримую мікрофон: «на сніданок вівсянка і два яйця»
+  A->>S: POST /transcribe (m4a)
+  S->>W: аудіо + підказка (прийоми їжі, мої назви)
   W-->>S: текст
-  S->>P: мої aliases + portions
-  S->>M: текст + aliases, JSON Schema
-  M-->>S: {items:[{name, qty, unit}]}
-  S->>P: matcher: alias → pg_trgm → catalog
-  S-->>A: відповідь у чаті (status: matched/ambiguous/unknown)
+  S-->>A: {text}
+  A->>A: показати текст у чаті, прийом їжі з тексту
+  A->>S: POST /parse {text}
+  S->>M: фраза, JSON Schema
+  M-->>S: {items:[{food, qty, unit, portion}]}
+  S-->>A: items (503 або 45 с → локальний парсер)
+  A->>A: пошук у моєму каталозі, грами, ккал
   U->>A: перевіряю, Записати
-  Note over A: далі той самий шлях, що й для ручного запису
 ```
 
 ## Модель даних: опис

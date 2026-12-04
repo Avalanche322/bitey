@@ -1,7 +1,9 @@
 /**
- * Turns a typed phrase («2 яйця і вівсянка 60 г») into foods and grams from my own catalog.
- * Deterministic for now; Phase 6 swaps the parser for an LLM but keeps this result shape.
+ * Turns a phrase («2 яйця і вівсянка 60 г») into foods and grams from my own catalog.
+ * The server's LLM splits the phrase (`fromServer`); without the server the deterministic
+ * parser does (`parsePhrase`). Either way the matching and grams below are the same.
  */
+import type { ParsedItem } from '@/api/client';
 import { list } from '@/db/repo';
 import type { Db } from '@/db/db';
 import { foodById, portionsFor, type Food } from '@/db/queries';
@@ -78,8 +80,28 @@ export async function amountFor(db: Db, item: PhraseItem, food: Pick<Food, 'kind
   return amountInGrams(item, leftover(item.words, food.name), portions);
 }
 
+/**
+ * The LLM's items in the parser's shape. A named portion stays in the words («склянка молоко»),
+ * where `amountInGrams` finds it among my portions, exactly like the parser's «склянка молока».
+ */
+export function fromServer(items: readonly ParsedItem[]): PhraseItem[] {
+  return items
+    .map((i): PhraseItem => {
+      const food = i.food.trim().toLocaleLowerCase('uk');
+      const portion = i.portion?.trim().toLocaleLowerCase('uk') || null;
+      const qty = i.qty !== null && i.qty > 0 ? i.qty : null;
+      if (portion) return { words: `${portion} ${food}`, qty, unit: null };
+      // A unit without a number says nothing about the amount («кава», unit g, qty null).
+      return { words: food, qty, unit: qty === null ? null : i.unit };
+    })
+    .filter((i) => i.words);
+}
+
 export async function resolvePhrase(db: Db, phrase: string): Promise<ResolvedItem[]> {
-  const items = parsePhrase(phrase);
+  return resolveItems(db, parsePhrase(phrase));
+}
+
+export async function resolveItems(db: Db, items: readonly PhraseItem[]): Promise<ResolvedItem[]> {
   if (!items.length) return [];
   const all = await candidates(db);
   const result: ResolvedItem[] = [];

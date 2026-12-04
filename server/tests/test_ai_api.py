@@ -1,0 +1,137 @@
+"""/parse and /transcribe, with Ollama and Whisper mocked by respx."""
+
+import json
+from collections.abc import Iterator
+
+import httpx
+import pytest
+import respx
+from fastapi import FastAPI
+
+from app.ai.llm import LlmClient, get_llm_client
+from app.ai.stt import SttClient, get_stt_client
+from app.config import get_settings
+
+CHAT_URL = f"{get_settings().ollama_url}/api/chat"
+STT_URL = f"{get_settings().whisper_url}/v1/audio/transcriptions"
+
+
+@pytest.fixture
+def models(app: FastAPI) -> Iterator[respx.MockRouter]:
+    with respx.mock(assert_all_called=False) as mock:
+        settings = get_settings()
+        llm, stt = LlmClient(settings), SttClient(settings)
+        app.dependency_overrides[get_llm_client] = lambda: llm
+        app.dependency_overrides[get_stt_client] = lambda: stt
+        yield mock
+
+
+def _llm_answers(models, content: str | dict, status: int = 200):
+    body = {"message": {"content": content if isinstance(content, str) else json.dumps(content)}}
+    return models.post(CHAT_URL).mock(return_value=httpx.Response(status, json=body))
+
+
+def test_parse_returns_items_without_showing_my_foods_to_the_model(client, models):
+    client.post("/api/v1/products", json={"name": "Вівсянка", "kcal_100g": 370})
+    route = _llm_answers(
+        models,
+        {
+            "items": [
+                {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None},
+                {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None},
+            ]
+        },
+    )
+
+    resp = client.post("/api/v1/parse", json={"text": "на обід 2 яйця і вівсянка 60 г"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["items"] == [
+        {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None},
+        {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None},
+    ]
+    sent = json.loads(route.calls.last.request.content)
+    assert sent["format"]["required"] == ["items"] and sent["options"]["temperature"] == 0
+    # With my names in the prompt the model added foods that were never said.
+    assert sent["messages"][-1]["content"] == "Фраза: на обід 2 яйця і вівсянка 60 г"
+
+
+@pytest.mark.parametrize(
+    ("content", "status"),
+    [
+        ("not json", 200),  # broken JSON
+        ({"items": [{"food": "", "qty": 1, "unit": "g", "portion": None}]}, 200),  # empty food
+        ({"items": [{"food": "яйце", "qty": -2, "unit": "pcs", "portion": None}]}, 200),
+        ({"items": [{"food": "яйце", "qty": 2, "unit": "dozen", "portion": None}]}, 200),
+        ({"error": "model not found"}, 404),
+    ],
+)
+def test_parse_answers_503_when_the_model_fails(client, models, content, status):
+    _llm_answers(models, content, status)
+    resp = client.post("/api/v1/parse", json={"text": "два яйця"})
+    assert resp.status_code == 503
+
+
+def test_parse_answers_503_when_ollama_is_down(client, models):
+    models.post(CHAT_URL).mock(side_effect=httpx.ConnectError("refused"))
+    assert client.post("/api/v1/parse", json={"text": "два яйця"}).status_code == 503
+
+
+def test_parse_validates_text_and_needs_sign_in(client, anon_client, models):
+    assert client.post("/api/v1/parse", json={"text": "   "}).status_code == 422
+    assert client.post("/api/v1/parse", json={"text": "x" * 301}).status_code == 422
+    assert anon_client.post("/api/v1/parse", json={"text": "яйце"}).status_code == 401
+
+
+def test_transcribe_returns_text_and_prompts_with_my_foods(client, models):
+    client.post("/api/v1/products", json={"name": "Вівсянка", "kcal_100g": 370})
+    route = models.post(STT_URL).mock(
+        return_value=httpx.Response(200, json={"text": "  На обід вівсянка\n60 грам. "})
+    )
+
+    resp = client.post(
+        "/api/v1/transcribe", files={"audio": ("rec.m4a", b"fake-audio", "audio/m4a")}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"text": "На обід вівсянка 60 грам."}
+    sent = route.calls.last.request.content
+    assert b"fake-audio" in sent and "Вівсянка".encode() in sent and b'name="language"' in sent
+
+
+def test_transcribe_rejects_empty_and_huge_recordings(client, models):
+    empty = client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"", "audio/m4a")})
+    assert empty.status_code == 422
+    huge = client.post(
+        "/api/v1/transcribe", files={"audio": ("a.m4a", b"0" * (5 * 1024 * 1024 + 1), "audio/m4a")}
+    )
+    assert huge.status_code == 413
+
+
+def test_transcribe_answers_503_when_whisper_fails(client, models):
+    models.post(STT_URL).mock(return_value=httpx.Response(500, text="boom"))
+    resp = client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"x", "audio/m4a")})
+    assert resp.status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("said", "sent"),
+    [
+        ("На перекус Йогурт, Грам 150.", "на перекус йогурт, 150 грам."),
+        ("мл 200 молока", "200 мл молока"),
+        ("рис 150 г", "рис 150 г"),
+        ("50 грам вівсянки", "50 грам вівсянки"),
+    ],
+)
+def test_parse_puts_the_number_before_the_unit(client, models, said, sent):
+    route = _llm_answers(models, {"items": []})
+    client.post("/api/v1/parse", json={"text": said})
+    user_message = json.loads(route.calls.last.request.content)["messages"][-1]["content"]
+    assert user_message == f"Фраза: {sent}"
+
+
+def test_transcribe_prompts_only_with_my_own_foods(client, other_client, models):
+    other_client.post("/api/v1/products", json={"name": "Чужий сир", "kcal_100g": 100})
+    route = models.post(STT_URL).mock(return_value=httpx.Response(200, json={"text": "сир"}))
+    client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"x", "audio/m4a")})
+    assert "Чужий".encode() not in route.calls.last.request.content

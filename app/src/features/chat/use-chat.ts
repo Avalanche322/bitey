@@ -1,7 +1,8 @@
 /**
  * The add chat: the user describes food in words, the app answers with what it understood
- * (my foods, grams, kcal) and logs it once confirmed. The answers come from the deterministic
- * parser for now; Phase 6 swaps in an LLM behind the same messages.
+ * (my foods, grams, kcal) and logs it once confirmed. The server's LLM splits the phrase into
+ * foods; when the server is out of reach or too slow, the app's own parser does. Speech goes
+ * to the server's Whisper first and then the same way as typed text.
  */
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,13 +10,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CatalogProduct } from '@/api/client';
 import { forGrams, sum } from '@/domain/calc';
 import { mealForTime } from '@/domain/dates';
-import { mealFromText, type PhraseItem } from '@/domain/parse';
+import { mealFromText, parsePhrase, type PhraseItem } from '@/domain/parse';
 import type { LogSource, Meal } from '@/domain/types';
 import { logItems, searchMine, type Food } from '@/db/queries';
 import { newId } from '@/db/ids';
 import { useDraft } from '@/features/draft';
 import { useDb } from '@/features/hooks';
-import { amountFor, resolvePhrase } from '@/features/phrase';
+import { amountFor, fromServer, resolveItems } from '@/features/phrase';
 import { useSync } from '@/sync/provider';
 import { kcal, MEAL_LABEL } from '@/ui/format';
 
@@ -32,6 +33,8 @@ export interface ChatItem {
 export type Message =
   | { id: string; from: 'user'; text: string }
   | { id: string; from: 'bot'; kind: 'text'; text: string }
+  /** The server is working on it («Розбираю…»); replaced by the answer. */
+  | { id: string; from: 'bot'; kind: 'pending'; text: string }
   | { id: string; from: 'bot'; kind: 'items'; meal: Meal; source: LogSource; items: ChatItem[]; saved: boolean }
   | {
       id: string;
@@ -109,15 +112,38 @@ export function useChat(day: string) {
     [api, db, patch],
   );
 
+  const pending = useCallback((text: string) => {
+    const id = newId();
+    setMessages((list) => [...list, { id, from: 'bot', kind: 'pending', text }]);
+    return () => setMessages((list) => list.filter((m) => m.id !== id));
+  }, []);
+
+  /** Foods of a phrase: the server's LLM, or the local parser if the server can't answer. */
+  const split = useCallback(
+    async (phrase: string): Promise<PhraseItem[]> => {
+      if (!api || !phrase) return parsePhrase(phrase);
+      const done = pending('Розбираю…');
+      try {
+        const items = fromServer((await api.parse(phrase)).items);
+        return items.length ? items : parsePhrase(phrase);
+      } catch {
+        return parsePhrase(phrase);
+      } finally {
+        done();
+      }
+    },
+    [api, pending],
+  );
+
   const send = useCallback(
-    async (raw: string) => {
+    async (raw: string, source: LogSource = 'manual') => {
       const text = raw.trim();
       if (!text) return;
       const said = mealFromText(text);
       const replyMeal = said.meal ?? meal;
       if (said.meal) setMeal(said.meal);
       setMessages((list) => [...list, { id: newId(), from: 'user', text }]);
-      const resolved = await resolvePhrase(db, said.rest);
+      const resolved = await resolveItems(db, await split(said.rest));
       if (!resolved.length) {
         setMessages((list) => [
           ...list,
@@ -127,11 +153,35 @@ export function useChat(day: string) {
       }
       const replyId = newId();
       const items: ChatItem[] = resolved.map((r) => ({ key: newId(), ...r }));
-      setMessages((list) => [...list, { id: replyId, from: 'bot', kind: 'items', meal: replyMeal, source: 'manual', items, saved: false }]);
+      setMessages((list) => [...list, { id: replyId, from: 'bot', kind: 'items', meal: replyMeal, source, items, saved: false }]);
       // Unknown words: look them up right away, mine first, then Open Food Facts.
       for (const i of items.filter((x) => !x.food)) await search(replyId, i.key, i.item.words);
     },
-    [db, meal, search],
+    [db, meal, search, split],
+  );
+
+  /** A recording (local m4a): the server turns it into text, then it is sent like typed text. */
+  const sendVoice = useCallback(
+    async (uri: string) => {
+      const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
+      if (!api) {
+        say('Голос розпізнає сервер, а зв’язку з ним немає. Опишіть їжу текстом.');
+        return;
+      }
+      const done = pending('Слухаю…');
+      let text: string;
+      try {
+        text = (await api.transcribe(uri)).text;
+      } catch (e) {
+        done();
+        say(`Не вдалося розпізнати голос: ${(e as Error).message}`);
+        return;
+      }
+      done();
+      if (!text.trim()) say('Нічого не почув. Спробуйте ще раз ближче до мікрофона.');
+      else await send(text, 'voice');
+    },
+    [api, pending, send],
   );
 
   /** Put `food` in place of an item, keeping the amount the user said. */
@@ -228,7 +278,7 @@ export function useChat(day: string) {
   );
   const remove = useCallback((replyId: string, key: string) => patchItem(replyId, key, () => null), [patchItem]);
 
-  return { messages, meal, send, search, pick, openCatalog, save, reset, setGrams, remove };
+  return { messages, meal, send, sendVoice, search, pick, openCatalog, save, reset, setGrams, remove };
 }
 
 export type Chat = ReturnType<typeof useChat>;

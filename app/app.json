@@ -46,8 +46,14 @@
         "expo-camera",
         {
           "cameraPermission": "Камера потрібна, щоб зчитувати штрихкоди продуктів.",
-          "microphonePermission": false,
+          "microphonePermission": "Мікрофон потрібен, щоб надиктувати, що ви з'їли.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Мікрофон потрібен, щоб надиктувати, що ви з'їли."
         }
       ]
     ],

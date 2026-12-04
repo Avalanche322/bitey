@@ -194,6 +194,16 @@ function MessageView({ chat, m }: { chat: Chat; m: Message }) {
       </Bubble>
     );
   }
+  if (m.kind === 'pending') {
+    return (
+      <Bubble>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <ActivityIndicator color={t.muted} />
+          <Text style={{ color: t.muted, fontSize: 16 }}>{m.text}</Text>
+        </View>
+      </Bubble>
+    );
+  }
   if (m.kind === 'items') return <ItemsCard chat={chat} reply={m} />;
   const reply = chat.messages.find((x): x is ItemsMessage => x.id === m.replyId && x.from === 'bot' && x.kind === 'items');
   return <SearchCard chat={chat} m={m} reply={reply} />;

@@ -14,6 +14,7 @@ import type { Meal } from '@/domain/types';
 import { entriesForDay, goals } from '@/db/queries';
 import { ChatPanel } from '@/features/chat/chat-panel';
 import { useChat } from '@/features/chat/use-chat';
+import { useVoice } from '@/features/chat/use-voice';
 import { Calendar } from '@/features/home/calendar';
 import { DaySummary } from '@/features/home/day-summary';
 import { HeaderMenu } from '@/features/home/header-menu';
@@ -50,6 +51,9 @@ export default function Home() {
   const input = useRef<TextInputInstance>(null);
   const keyboard = useKeyboardHeight();
   const chat = useChat(day);
+  const voice = useVoice(chat.sendVoice, () =>
+    Alert.alert('Утримуйте кнопку', 'Натисніть і тримайте мікрофон, поки говорите, потім відпустіть.'),
+  );
   // A food that arrived from the scanner or a product card opens the chat by itself.
   const showChat = chatOpen || chat.messages.length > 0;
   // The bar's full height, so the chat's last message stays above it.
@@ -77,11 +81,6 @@ export default function Home() {
     setText('');
     chat.reset();
   };
-  const voice = () =>
-    Alert.alert('Голосом — скоро', 'Розпізнавання мовлення з’явиться в збірці через Xcode. Поки що опишіть їжу текстом.', [
-      { text: 'Скасувати', style: 'cancel' },
-      { text: 'Текстом', onPress: () => add() },
-    ]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -111,7 +110,13 @@ export default function Home() {
         onChangeText={setText}
         onSend={send}
         onFocus={() => setChatOpen(true)}
-        onVoice={voice}
+        onVoiceStart={() => {
+          Keyboard.dismiss();
+          setChatOpen(true);
+          void voice.start();
+        }}
+        onVoiceEnd={() => void voice.stop()}
+        recording={voice.recording}
         keyboard={keyboard}
         embedded={showChat}
         inputRef={input}

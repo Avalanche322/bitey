@@ -2,6 +2,8 @@
  * Typed client for the home server (server/app/api). Everything except /health, register and
  * login needs the session token (docs/adr/0007-accounts-and-auth.md).
  */
+import { File } from 'expo-file-system';
+
 import type { TableName } from '@/domain/types';
 
 export interface ServerConfig {
@@ -72,16 +74,28 @@ export interface CatalogSearchResponse {
   off_available: boolean;
 }
 
+/** One food of a phrase, as the server's LLM split it (server/app/ai/llm.py). */
+export interface ParsedItem {
+  food: string;
+  qty: number | null;
+  unit: 'g' | 'kg' | 'ml' | 'l' | 'pcs' | 'portion' | null;
+  portion: string | null;
+}
+
 export type Fetch = typeof fetch;
 
 const TIMEOUT_MS = 15_000;
+/** The models run on the server's CPU: a phrase takes ~15 s, speech ~5 s. */
+export const AI_TIMEOUT_MS = 45_000;
 
 export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
   const base = config.baseUrl.replace(/\/+$/, '');
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function request<T>(path: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // fetch sets the multipart boundary itself for FormData.
+    const json = !(init.body instanceof FormData);
     let resp: Response;
     try {
       resp = await fetchImpl(`${base}${path}`, {
@@ -89,7 +103,7 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
         signal: controller.signal,
         headers: {
           ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}),
-          'Content-Type': 'application/json',
+          ...(json ? { 'Content-Type': 'application/json' } : {}),
           ...(init.headers ?? {}),
         },
       });
@@ -133,6 +147,16 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
     catalogSearch: (q: string, limit = 20) =>
       request<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}&limit=${limit}`),
     catalogBarcode: (code: string) => request<CatalogProduct>(`/api/v1/catalog/barcode/${encodeURIComponent(code)}`),
+    /** Split a phrase into foods with the server's LLM. Fails (503, timeout) → parse locally. */
+    parse: (text: string) =>
+      request<{ items: ParsedItem[] }>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, AI_TIMEOUT_MS),
+    /** Speech to text. `uri` is a local recording (m4a). */
+    transcribe: (uri: string) => {
+      const body = new FormData();
+      // Expo's fetch takes a Blob-like file; React Native's {uri, name, type} part is rejected.
+      body.append('audio', new File(uri), 'speech.m4a');
+      return request<{ text: string }>('/api/v1/transcribe', { method: 'POST', body }, AI_TIMEOUT_MS);
+    },
   };
 }
 

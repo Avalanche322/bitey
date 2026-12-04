@@ -1,6 +1,6 @@
 /**
- * Pinned to the bottom of the main screen: type what you ate here, or tap the mic (voice arrives
- * with the development build). It rides up with the keyboard. While the add chat is open the bar
+ * Pinned to the bottom of the main screen: type what you ate here, or hold the mic and say it.
+ * It rides up with the keyboard. While the add chat is open the bar
  * becomes the chat's own footer: no background or edge of its own, inside the panel.
  */
 import { LinearGradient } from 'expo-linear-gradient';
@@ -39,7 +39,9 @@ export function InputBar({
   onChangeText,
   onSend,
   onFocus,
-  onVoice,
+  onVoiceStart,
+  onVoiceEnd,
+  recording,
   keyboard,
   embedded,
   inputRef,
@@ -48,7 +50,10 @@ export function InputBar({
   onChangeText: (text: string) => void;
   onSend: () => void;
   onFocus: () => void;
-  onVoice: () => void;
+  /** Hold-to-talk: the mic button is pressed / released. */
+  onVoiceStart: () => void;
+  onVoiceEnd: () => void;
+  recording: boolean;
   keyboard: number;
   embedded: boolean;
   inputRef?: Ref<TextInputInstance>;
@@ -85,7 +90,8 @@ export function InputBar({
           onSubmitEditing={onSend}
           submitBehavior="submit"
           returnKeyType="send"
-          placeholder="Що ви з'їли?"
+          editable={!recording}
+          placeholder={recording ? 'Говоріть… відпустіть, щоб надіслати' : "Що ви з'їли?"}
           placeholderTextColor={t.muted}
           autoCorrect={false}
           accessibilityLabel="Що ви з'їли"
@@ -93,12 +99,24 @@ export function InputBar({
         />
       </View>
       <Pressable
-        onPress={typed ? onSend : onVoice}
+        onPress={typed ? onSend : undefined}
+        onPressIn={typed ? undefined : onVoiceStart}
+        onPressOut={typed ? undefined : onVoiceEnd}
         accessibilityRole="button"
-        accessibilityLabel={typed ? 'Надіслати' : 'Сказати голосом'}
-        style={({ pressed }) => [styles.round, styles.mic, { opacity: pressed ? 0.8 : 1 }]}>
-        <LinearGradient colors={[t.accent, t.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <Icon name={typed ? 'arrow.up' : 'mic'} glyph={typed ? '↑' : '🎙'} color={t.accentText} size={22} />
+        accessibilityLabel={typed ? 'Надіслати' : 'Утримуйте й говоріть'}
+        accessibilityState={{ busy: recording }}
+        style={({ pressed }) => [
+          styles.round,
+          styles.mic,
+          { opacity: pressed && !recording ? 0.8 : 1, transform: [{ scale: recording ? 1.15 : 1 }] },
+        ]}>
+        <LinearGradient
+          colors={recording ? [t.danger, t.danger] : [t.accent, t.accentEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <Icon name={typed ? 'arrow.up' : recording ? 'waveform' : 'mic'} glyph={typed ? '↑' : '🎙'} color={t.accentText} size={22} />
       </Pressable>
     </View>
   );

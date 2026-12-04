@@ -3,7 +3,7 @@ import type { Db } from '@/db/db';
 import { save } from '@/db/repo';
 import { openTestDb } from '@/db/testing';
 
-import { resolvePhrase } from './phrase';
+import { fromServer, resolveItems, resolvePhrase } from './phrase';
 
 let db: Db & { close(): void };
 beforeEach(async () => {
@@ -50,5 +50,38 @@ describe('resolvePhrase', () => {
   it('leaves unknown foods unmatched', async () => {
     const [x] = await resolvePhrase(db, 'банан');
     expect(x).toMatchObject({ food: null, guessed: true, alternatives: [] });
+  });
+});
+
+describe('fromServer (LLM items)', () => {
+  it('keeps portions in the words and drops units without a number', () => {
+    expect(
+      fromServer([
+        { food: 'Молоко', qty: 1, unit: 'portion', portion: 'Склянка' },
+        { food: 'кава', qty: null, unit: 'g', portion: null },
+        { food: 'яйце', qty: 2, unit: 'pcs', portion: null },
+        { food: '  ', qty: 1, unit: 'g', portion: null },
+      ]),
+    ).toEqual([
+      { words: 'склянка молоко', qty: 1, unit: null },
+      { words: 'кава', qty: null, unit: null },
+      { words: 'яйце', qty: 2, unit: 'pcs' },
+    ]);
+  });
+
+  it('resolves to my foods and grams like the local parser does', async () => {
+    const milk = await product('Молоко 2%', 50);
+    await save(db, 'portions', { product_id: milk.id, recipe_id: null, name: 'склянка', grams: 250 });
+    const oats = await product('Вівсянка', 370);
+
+    const [m, o] = await resolveItems(
+      db,
+      fromServer([
+        { food: 'молоко', qty: 1, unit: 'portion', portion: 'склянка' },
+        { food: 'вівсянка', qty: 150, unit: 'g', portion: null },
+      ]),
+    );
+    expect(m).toMatchObject({ food: { id: milk.id }, grams: 250, portion: 'склянка' });
+    expect(o).toMatchObject({ food: { id: oats.id }, grams: 150, guessed: false });
   });
 });

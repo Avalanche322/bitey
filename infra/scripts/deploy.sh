@@ -24,4 +24,5 @@ fi
 mkdir -p backups
 chmod +x scripts/*.sh
 docker compose up -d --build --remove-orphans
+./scripts/models.sh
 docker compose ps"

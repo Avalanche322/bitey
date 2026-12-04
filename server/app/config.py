@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     # A cached barcode lookup is refreshed from OFF after this long.
     catalog_product_ttl_days: int = 30
 
+    # Phrase parsing and speech (docs/adr/0008-local-llm-and-whisper.md). Both run on the
+    # server's CPU; the app falls back to its own parser when they are slow or down.
+    ollama_url: str = "http://ollama:11434"
+    llm_model: str = "qwen3:4b"
+    llm_timeout_s: float = 60.0
+    whisper_url: str = "http://whisper:8000"
+    stt_model: str = "Systran/faster-whisper-small"
+    stt_timeout_s: float = 60.0
+    # How many of my food names go to the models as hints.
+    ai_hint_names: int = 150
+
 
 @lru_cache
 def get_settings() -> Settings:
