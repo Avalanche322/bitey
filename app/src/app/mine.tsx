@@ -1,14 +1,15 @@
 /** "Мої продукти": my products and recipes, search, create, edit. */
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { list } from '@/db/repo';
 import { productFood, recipeFood, searchMine, type Food } from '@/db/queries';
 import { useData } from '@/features/hooks';
 import { kcal } from '@/ui/format';
-import { Button, Card, Field, Row, Screen, Segmented, Separator, Title } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import { Icon } from '@/ui/icon';
+import { Card, Field, Row, Screen, Segmented, Separator } from '@/ui/kit';
+import { TOUCH, useTheme } from '@/ui/theme';
 
 type Kind = Food['kind'];
 
@@ -34,11 +35,20 @@ export default function Mine() {
       : router.push(f ? { pathname: '/recipe', params: { id: f.id } } : '/recipe');
 
   return (
-    <Screen>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Title>Мої</Title>
-        <Button title="+ Створити" kind="plain" onPress={() => open()} />
-      </View>
+    <Screen edges={['bottom']}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              onPress={() => open()}
+              accessibilityRole="button"
+              accessibilityLabel={kind === 'product' ? 'Створити продукт' : 'Створити страву'}
+              style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="plus" glyph="+" color={t.accent} size={22} />
+            </Pressable>
+          ),
+        }}
+      />
       <Segmented
         value={kind}
         options={[

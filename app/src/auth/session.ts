@@ -5,9 +5,7 @@
 import type { Api, AuthResponse } from '@/api/client';
 import type { Db } from '@/db/db';
 import { notifyChange } from '@/db/events';
-import { setMeta, wipeLocalData } from '@/db/repo';
-import { profile } from '@/db/queries';
-import { ONBOARDED_KEY } from '@/features/onboarding';
+import { wipeLocalData } from '@/db/repo';
 import { syncNow } from '@/sync/engine';
 
 import { loadAccount, saveAccount } from './account';
@@ -28,9 +26,8 @@ export async function startSession(db: Db, tokens: TokenStore, resp: AuthRespons
 }
 
 /**
- * First sync right after sign-in, so an existing account gets its data back before the
- * profile step. If a profile came from the server, the onboarding is not shown again.
- * Never throws: being offline here is fine, sync retries later.
+ * First sync right after sign-in, so an existing account sees its data on the main screen
+ * at once. Never throws: being offline here is fine, sync retries later.
  */
 export async function firstSync(db: Db, api: Api): Promise<void> {
   try {
@@ -38,7 +35,6 @@ export async function firstSync(db: Db, api: Api): Promise<void> {
   } catch {
     return;
   }
-  if (await profile(db)) await setMeta(db, ONBOARDED_KEY, new Date().toISOString());
   notifyChange();
 }
 

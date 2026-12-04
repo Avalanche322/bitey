@@ -33,3 +33,15 @@ export function ageOn(birthDate: string, day: string): number {
   const [y, m, d] = day.split('-').map(Number);
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
+
+/** Monday of the week that contains `day` (weeks start on Monday in Ukraine and Poland). */
+export function weekStart(day: string): string {
+  const weekday = (parseDay(day).getDay() + 6) % 7; // Monday = 0
+  return addDays(day, -weekday);
+}
+
+/** The 7 days, Monday to Sunday, of the week that contains `day`. */
+export function weekOf(day: string): string[] {
+  const monday = weekStart(day);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}

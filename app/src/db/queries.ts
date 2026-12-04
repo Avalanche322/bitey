@@ -12,6 +12,7 @@ import type {
   Recipe,
   RecipeItem,
 } from '@/domain/types';
+import { matchedWords } from '@/domain/parse';
 
 import type { Db } from './db';
 import { getById, list, saveAll, type Write } from './repo';
@@ -100,9 +101,10 @@ export async function searchMine(db: Db, query: string): Promise<Food[]> {
   const aliasText = new Map<string, string>();
   for (const a of aliases) aliasText.set(a.product_id, `${aliasText.get(a.product_id) ?? ''} ${a.alias}`);
 
+  // Substring or same stem, so «яйця» finds «Яйце» and «вівся» finds «Вівсянка».
   const matches = (text: string) => {
     const t = norm(text);
-    return words.every((w) => t.includes(w));
+    return words.every((w) => t.includes(w) || matchedWords(w, t) > 0);
   };
   const foods: Food[] = products
     .filter((p) => matches(`${p.name} ${p.original_name ?? ''} ${aliasText.get(p.id) ?? ''}`))

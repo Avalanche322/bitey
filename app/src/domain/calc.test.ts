@@ -1,6 +1,8 @@
 import {
   bmr,
   forGrams,
+  dailyGoal,
+  DEFAULT_GOAL,
   goalOn,
   recipePer100,
   round1,
@@ -123,6 +125,9 @@ describe('goals', () => {
     expect(goalOn(goals, '2026-12-04')?.id).toBe('b');
     expect(goalOn(goals, '2026-12-10')?.id).toBe('c');
     expect(goalOn(goals, '2025-12-31')).toBeNull();
+    expect(dailyGoal(goals, '2025-12-31')).toEqual(DEFAULT_GOAL);
+    expect(dailyGoal(goals, '2026-12-04').kcal).toBe(goalOn(goals, '2026-12-04')!.kcal);
+    expect(DEFAULT_GOAL.kcal).toBe(2000);
   });
 });
 

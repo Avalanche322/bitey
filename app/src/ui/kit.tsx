@@ -18,7 +18,8 @@ import { useTheme } from './theme';
 export function Screen({ children, scroll = true, edges }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[] }) {
   const t = useTheme();
   const body = scroll ? (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    // "automatic": content starts below a (translucent) navigation header instead of under it.
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       {children}
     </ScrollView>
   ) : (

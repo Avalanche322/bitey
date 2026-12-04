@@ -1,0 +1,104 @@
+/**
+ * Turns a typed phrase («2 яйця і вівсянка 60 г») into foods and grams from my own catalog.
+ * Deterministic for now; Phase 6 swaps the parser for an LLM but keeps this result shape.
+ */
+import { list } from '@/db/repo';
+import type { Db } from '@/db/db';
+import { foodById, portionsFor, type Food } from '@/db/queries';
+import { amountInGrams, matchedWords, parsePhrase, type PhraseItem } from '@/domain/parse';
+
+export interface ResolvedItem {
+  item: PhraseItem;
+  /** Best match in my catalog, or null when nothing matched. */
+  food: Food | null;
+  grams: number;
+  /** The amount is a default (no amount given and no portion known) — worth checking. */
+  guessed: boolean;
+  portion?: string;
+  /** Other close matches to offer instead of `food`. */
+  alternatives: Food[];
+}
+
+interface Candidate {
+  kind: Food['kind'];
+  id: string;
+  name: string;
+  text: string;
+  favorite: boolean;
+}
+
+async function candidates(db: Db): Promise<Candidate[]> {
+  const [products, aliases, recipes] = await Promise.all([
+    list(db, 'products', {}),
+    list(db, 'product_aliases', {}),
+    list(db, 'recipes', {}),
+  ]);
+  const aliasText = new Map<string, string>();
+  for (const a of aliases) aliasText.set(a.product_id, `${aliasText.get(a.product_id) ?? ''} ${a.alias}`);
+  return [
+    ...products.map((p) => ({
+      kind: 'product' as const,
+      id: p.id,
+      name: p.name,
+      text: `${p.name} ${p.original_name ?? ''} ${aliasText.get(p.id) ?? ''}`,
+      favorite: p.is_favorite,
+    })),
+    ...recipes.map((r) => ({ kind: 'recipe' as const, id: r.id, name: r.name, text: r.name, favorite: r.is_favorite })),
+  ];
+}
+
+/** Words of the item that are not in the food's name: they may name a portion («склянки»). */
+function leftover(words: string, text: string): string {
+  return words
+    .split(/\s+/)
+    .filter((w) => w && matchedWords(w, text) === 0)
+    .join(' ');
+}
+
+function rank(item: PhraseItem, all: readonly Candidate[]) {
+  return all
+    .map((c) => ({ c, score: matchedWords(item.words, c.text) }))
+    .filter((x) => x.score > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.c.favorite) - Number(a.c.favorite) ||
+        a.c.name.length - b.c.name.length,
+    )
+    .map((x) => x.c);
+}
+
+async function asFood(db: Db, c: Candidate): Promise<Food | null> {
+  return foodById(db, c.kind, c.id);
+}
+
+/** Grams for an item once a food is chosen (also used when the user picks another match). */
+export async function amountFor(db: Db, item: PhraseItem, food: Pick<Food, 'kind' | 'id' | 'name'>) {
+  const portions = await portionsFor(db, food);
+  return amountInGrams(item, leftover(item.words, food.name), portions);
+}
+
+export async function resolvePhrase(db: Db, phrase: string): Promise<ResolvedItem[]> {
+  const items = parsePhrase(phrase);
+  if (!items.length) return [];
+  const all = await candidates(db);
+  const result: ResolvedItem[] = [];
+  for (const item of items) {
+    const ranked = rank(item, all).slice(0, 6);
+    const best = ranked[0];
+    const food = best ? await asFood(db, best) : null;
+    const alternatives: Food[] = [];
+    for (const c of ranked.slice(1)) {
+      const f = await asFood(db, c);
+      if (f) alternatives.push(f);
+    }
+    if (!food) {
+      result.push({ item, food: null, grams: 0, guessed: true, alternatives });
+      continue;
+    }
+    const portions = await portionsFor(db, food);
+    const amount = amountInGrams(item, leftover(item.words, best!.text), portions);
+    result.push({ item, food, ...amount, alternatives });
+  }
+  return result;
+}

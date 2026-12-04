@@ -131,3 +131,13 @@ export function goalOn(goals: readonly Goal[], day: string): Goal | null {
   }
   return best;
 }
+
+/** Used until the user sets their own goal in Settings: 2000 kcal, ~20/30/50 % Б/Ж/В. */
+export const DEFAULT_GOAL = { kcal: 2000, protein_g: 100, fat_g: 67, carbs_g: 250 } as const;
+
+export type DayGoal = Pick<Goal, 'kcal' | 'protein_g' | 'fat_g' | 'carbs_g'>;
+
+/** The goal for a day: the user's own, or the default one. */
+export function dailyGoal(goals: readonly Goal[], day: string): DayGoal {
+  return goalOn(goals, day) ?? DEFAULT_GOAL;
+}

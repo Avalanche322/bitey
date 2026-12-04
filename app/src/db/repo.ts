@@ -185,13 +185,17 @@ export async function countDirty(db: Db): Promise<number> {
   return rows.reduce((acc, r) => acc + r.n, 0);
 }
 
+/** Device settings that are nobody's data and survive logout (e.g. the colour theme). */
+export const DEVICE_META_KEYS: readonly string[] = ['theme'];
+
 /**
- * Removes everything stored on the phone: all synced rows, the sync cursor and settings.
+ * Removes the user's data stored on the phone: all synced rows, the sync cursor and account.
  * Used on logout and when a different user signs in (docs/adr/0007-accounts-and-auth.md).
  */
 export async function wipeLocalData(db: Db): Promise<void> {
   await db.withTransactionAsync(async () => {
     for (const table of Object.keys(COLUMNS)) await db.runAsync(`DELETE FROM ${table}`, []);
-    await db.runAsync('DELETE FROM meta', []);
+    const keep = DEVICE_META_KEYS.map(() => '?').join(', ');
+    await db.runAsync(`DELETE FROM meta WHERE key NOT IN (${keep})`, [...DEVICE_META_KEYS]);
   });
 }

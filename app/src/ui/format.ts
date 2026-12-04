@@ -4,7 +4,7 @@ export const MEAL_LABEL: Record<Meal, string> = {
   breakfast: 'Сніданок',
   lunch: 'Обід',
   dinner: 'Вечеря',
-  snack: 'Перекус',
+  snack: 'Перекуси',
 };
 
 const nf = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 });

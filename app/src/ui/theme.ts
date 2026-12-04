@@ -1,37 +1,47 @@
+/**
+ * Colour tokens. Pink accent; light and dark palettes. Which one applies follows the system,
+ * or the user's choice in the menu (src/ui/theme-preference.ts sets Appearance for the app).
+ * Soft, low-contrast neutrals; only the accent is strong. Accent text contrast is at least
+ * 4.5:1 on both backgrounds.
+ */
 import { useColorScheme } from 'react-native';
 
 const light = {
-  bg: '#F2F2F7',
+  bg: '#F6F3F5',
   card: '#FFFFFF',
-  text: '#1C1C1E',
-  muted: '#6E6E73',
-  border: '#D1D1D6',
-  accent: '#0A84FF',
+  text: '#2B2629',
+  muted: '#736C70', // 4.5:1 on the background
+  border: '#ECE6E9',
+  accent: '#CC2D69', // 5.1:1 on white
+  accentEnd: '#F2789F', // gradient partner of accent
+  accentSoft: '#FBEAF1',
   accentText: '#FFFFFF',
-  danger: '#FF3B30',
-  ok: '#34C759',
-  warn: '#FF9500',
-  track: '#E5E5EA',
-  protein: '#5E5CE6',
-  fat: '#FF9F0A',
-  carbs: '#30B0C7',
+  danger: '#D14B3F',
+  ok: '#3FA36B',
+  warn: '#D9962B',
+  track: '#F1ECEF',
+  protein: '#4F8EF7', // blue
+  fat: '#F2BE3C', // yellow
+  carbs: '#3FBF7F', // green
 };
 
 const dark: typeof light = {
-  bg: '#000000',
-  card: '#1C1C1E',
-  text: '#F2F2F7',
-  muted: '#98989F',
-  border: '#38383A',
-  accent: '#0A84FF',
-  accentText: '#FFFFFF',
-  danger: '#FF453A',
-  ok: '#30D158',
-  warn: '#FF9F0A',
-  track: '#2C2C2E',
-  protein: '#7D7AFF',
-  fat: '#FFB340',
-  carbs: '#5AC8DC',
+  bg: '#161416',
+  card: '#211E21',
+  text: '#ECE7EA',
+  muted: '#9A9498',
+  border: '#2E2A2D',
+  accent: '#FF6FA3', // 6.3:1 on the card colour
+  accentEnd: '#FF9DBD',
+  accentSoft: '#3A2230',
+  accentText: '#1A0610',
+  danger: '#F07A6E',
+  ok: '#5CC98A',
+  warn: '#E8B158',
+  track: '#2D292C',
+  protein: '#6EA4FF',
+  fat: '#F5CB5C',
+  carbs: '#5ED49A',
 };
 
 export type Theme = typeof light;
@@ -39,3 +49,6 @@ export type Theme = typeof light;
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
 }
+
+/** Minimum touch target (Apple HIG): every icon button is at least this big. */
+export const TOUCH = 44;

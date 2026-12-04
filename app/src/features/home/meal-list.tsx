@@ -1,0 +1,138 @@
+/**
+ * Breakfast, lunch, dinner, snacks as an accordion. Tap a meal to open it: its entries (tap
+ * to change grams, the bin to remove) and "Додати" for that meal. Long-press a meal to repeat
+ * yesterday's or copy it to tomorrow.
+ */
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { totals } from '@/domain/calc';
+import { addDays } from '@/domain/dates';
+import { MEALS, type LogEntry, type Meal } from '@/domain/types';
+import { copyMeal } from '@/db/queries';
+import { softDelete } from '@/db/repo';
+import { useDb } from '@/features/hooks';
+import { choose } from '@/ui/choose';
+import { grams, kcal, MEAL_LABEL } from '@/ui/format';
+import { Icon, type IconName } from '@/ui/icon';
+import { Separator } from '@/ui/kit';
+import { TOUCH, useTheme } from '@/ui/theme';
+
+const MEAL_ICON: Record<Meal, { name: IconName; glyph: string }> = {
+  breakfast: { name: 'sunrise', glyph: '◒' },
+  lunch: { name: 'sun.max', glyph: '☀' },
+  dinner: { name: 'moon.stars', glyph: '☾' },
+  snack: { name: 'carrot', glyph: '◇' },
+};
+
+function EntryRow({ entry, onRemove }: { entry: LogEntry; onRemove: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={styles.entry}>
+      <Pressable
+        onPress={() => router.push({ pathname: '/entry/[id]', params: { id: entry.id } })}
+        accessibilityRole="button"
+        accessibilityHint="Змінити кількість"
+        style={({ pressed }) => [styles.entryText, { opacity: pressed ? 0.6 : 1 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={1}>
+            {entry.name_snapshot}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{grams(entry.grams)} г</Text>
+        </View>
+        <Text style={{ color: t.text, fontSize: 16, fontVariant: ['tabular-nums'] }}>{kcal(entry.kcal)}</Text>
+      </Pressable>
+      <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={`Прибрати: ${entry.name_snapshot}`} style={styles.icon}>
+        <Icon name="trash" glyph="✕" color={t.muted} size={18} />
+      </Pressable>
+    </View>
+  );
+}
+
+export function MealList({ day, entries, onAdd }: { day: string; entries: LogEntry[]; onAdd: (meal: Meal) => void }) {
+  const t = useTheme();
+  const db = useDb();
+  const [open, setOpen] = useState<Meal | null>(null);
+
+  const toggle = (meal: Meal) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpen(open === meal ? null : meal);
+  };
+
+  const mealActions = (meal: Meal) =>
+    choose(MEAL_LABEL[meal], [
+      {
+        label: 'Повторити з учора',
+        run: async () => {
+          if ((await copyMeal(db, addDays(day, -1), meal, day)) === 0) Alert.alert('Учора цей прийом їжі порожній');
+        },
+      },
+      { label: 'Копіювати на завтра', run: () => void copyMeal(db, day, meal, addDays(day, 1)) },
+    ]);
+
+  const remove = (e: LogEntry) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    softDelete(db, 'log_entries', [e.id]);
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      {MEALS.map((meal) => {
+        const list = entries.filter((e) => e.meal === meal);
+        const sum = totals(list).kcal;
+        const expanded = open === meal;
+        return (
+          <View key={meal} style={[styles.card, { backgroundColor: t.card }]}>
+            <Pressable
+              onPress={() => toggle(meal)}
+              onLongPress={() => mealActions(meal)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              accessibilityLabel={`${MEAL_LABEL[meal]}, ${kcal(sum)} ккал`}
+              accessibilityHint="Показати продукти; довгий дотик — повторити або копіювати"
+              style={styles.header}>
+              <View style={[styles.mealIcon, { backgroundColor: t.track }]}>
+                <Icon name={MEAL_ICON[meal].name} glyph={MEAL_ICON[meal].glyph} color={t.muted} size={18} />
+              </View>
+              <Text style={{ flex: 1, color: t.text, fontSize: 17, fontWeight: '600' }}>{MEAL_LABEL[meal]}</Text>
+              <Text style={{ color: list.length ? t.text : t.muted, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
+                {kcal(sum)} ккал
+              </Text>
+              <Icon name={expanded ? 'chevron.up' : 'chevron.down'} glyph={expanded ? '˄' : '˅'} color={t.muted} size={13} />
+            </Pressable>
+            {expanded ? (
+              <View>
+                {list.map((e) => (
+                  <View key={e.id}>
+                    <Separator />
+                    <EntryRow entry={e} onRemove={() => remove(e)} />
+                  </View>
+                ))}
+                <Separator />
+                <Pressable
+                  onPress={() => onAdd(meal)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Додати продукт: ${MEAL_LABEL[meal]}`}
+                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Icon name="plus.circle" glyph="⊕" color={t.text} size={20} />
+                  <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Додати продукт</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: 16, paddingHorizontal: 14, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
+  mealIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  entry: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
+  entryText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 46 },
+  icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingLeft: 46 },
+});

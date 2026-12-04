@@ -7,8 +7,11 @@ import { SERVER_URL } from '@/auth/storage';
 import { useDraft } from '@/features/draft';
 import { GoalForm } from '@/features/goal-form';
 import { useSync } from '@/sync/provider';
-import { Button, Card, Label, Screen, SectionHeader, Title } from '@/ui/kit';
+import { Button, Card, Label, Screen, SectionHeader, Segmented } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
+import { THEME_LABEL, useThemePreference, type ThemePreference } from '@/ui/theme-preference';
+
+const THEME_OPTIONS = (['light', 'dark', 'system'] as ThemePreference[]).map((value) => ({ value, label: THEME_LABEL[value] }));
 
 function ago(iso: string | null): string {
   if (!iso) return 'ще не синхронізовано';
@@ -35,6 +38,7 @@ export default function Settings() {
   const auth = useAuth();
   const sync = useSync();
   const draft = useDraft();
+  const [theme, chooseTheme] = useThemePreference();
   const status = {
     signed_out: `Не синхронізується: увійдіть в акаунт. Змін чекають: ${sync.pending}`,
     idle: sync.pending ? `Чекають синхронізації: ${sync.pending}` : `Синхронізовано ${ago(sync.lastSyncAt)}`,
@@ -44,9 +48,11 @@ export default function Settings() {
   }[sync.state];
 
   return (
-    <Screen>
-      <Title>Налаштування</Title>
+    <Screen edges={['bottom']}>
       <GoalForm />
+
+      <SectionHeader>Тема</SectionHeader>
+      <Segmented value={theme} options={THEME_OPTIONS} onChange={chooseTheme} />
 
       <SectionHeader>Акаунт</SectionHeader>
       <Card>
@@ -66,7 +72,7 @@ export default function Settings() {
             confirmSignOut(sync.pending, async () => {
               await auth.signOut();
               draft.clear();
-              router.replace('/login');
+              router.dismissTo('/'); // the main screen sends a signed-out user to the login
             })
           }
         />
