@@ -1,0 +1,315 @@
+# Архітектура
+
+System design застосунку. Вимоги: [requirements.md](requirements.md). Екрани: [screens.md](screens.md). Рішення та їх причини: [adr/](adr/).
+
+## Огляд
+
+```
+iPhone (Expo app)                                 vivobook-server (Docker Compose)
+├─ SQLite (джерело правди офлайн)     ⇄ sync ⇄    ├─ api: FastAPI (Python 3.12, uv)
+├─ calc.ts: детермінований розрахунок              │   ├─ CRUD + /sync/pull, /sync/push
+├─ сканер штрихкодів (expo-camera)        ──►      │   ├─ /catalog/* → кеш → OFF API
+└─ UI: Сьогодні / Перевірка / Мої продукти         │   └─ [пізніше] /voice, /parse
+                                                    ├─ postgres 17 (+ pg_trgm)
+   HTTPS через `tailscale serve`                    ├─ backup (щоденний pg_dump)
+   https://vivobook-server.<tailnet>.ts.net         └─ [пізніше] ollama, whisper
+```
+
+Ключові рішення:
+- **Офлайн-синхронізація:** телефон працює з локальною SQLite. Записи мають клієнтські UUID, `updated_at`, `deleted_at` (м'яке видалення) та серверний монотонний `server_seq`. Синхронізація: `push` локальних змін, потім `pull` після курсора. Конфлікти вирішуються за принципом last-write-wins по `updated_at`.
+- **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
+- **Єдиний екран «Перевірка запису» (у коді — draft)** для всіх способів додавання: ручний вибір, штрихкод, «повторити вчорашнє», а пізніше голос. Голосовий конвеєр потім просто заповнюватиме той самий draft.
+- **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає, API додатково захищене Bearer-токеном.
+
+## Open Food Facts: API замість дампу
+
+Перевірено документацію OFF. API безкоштовне, ключа не потребує, ліміти діють на IP:
+- читання продукту (штрихкод): **100 запитів/хв**;
+- пошук: ~**10 запитів/хв** (за сторонніми джерелами, офіційно не підтверджено);
+- обов'язковий власний `User-Agent` з назвою застосунку;
+- при перевищенні повертається HTTP 503.
+
+Для одного користувача цього з запасом досить, тому **дамп у v1 не робимо**. Схема така:
+- телефон не звертається до OFF напряму, тільки до свого сервера: `GET /catalog/search`, `GET /catalog/barcode/{code}`;
+- сервер проксіює запит в OFF і **кешує** кожен отриманий продукт у `catalog_products` (Postgres). Повторні пошуки спершу йдуть у кеш через `pg_trgm`, і лише потім в OFF;
+- пошук фільтрується за країнами: Польща, Україна, далі решта ЄС, і віддає назви польською, українською та англійською (`product_name_pl/uk/en`). Пошук за штрихкодом працює глобально;
+- debounce 500 мс у полі пошуку, а при 503 сервер чекає й повертає те, що вже є в кеші;
+- до OFF ідуть тільки пошукові запити й штрихкоди, без персональних даних.
+
+Дамп (Parquet, з фільтром PL/UA/EU) повертається до плану, тільки якщо ліміт пошуку почне реально заважати.
+
+## Діаграми
+
+Діаграми у форматі Mermaid. GitHub і VS Code показують їх як картинки.
+
+### 1. Контекст і розгортання
+
+```mermaid
+flowchart LR
+  subgraph Phone["iPhone"]
+    App["Expo app<br/>(React Native, TS)"]
+    SQLite[("SQLite<br/>локальна БД")]
+    Cam["Камера<br/>(штрихкод)"]
+    App --- SQLite
+    Cam --> App
+  end
+
+  subgraph Mac["MacBook (розробка)"]
+    Dev["Expo dev server<br/>+ deploy.sh"]
+  end
+
+  subgraph Server["vivobook-server · Ubuntu 26.04 · Docker Compose"]
+    Serve["tailscale serve<br/>HTTPS *.ts.net"]
+    API["api<br/>FastAPI"]
+    PG[("postgres 17<br/>+ pg_trgm")]
+    Backup["backup<br/>pg_dump щодня"]
+    Ollama["ollama + whisper<br/>(Фаза 6)"]:::later
+    Serve --> API
+    API --> PG
+    Backup --> PG
+    API -.-> Ollama
+  end
+
+  OFF["Open Food Facts API<br/>world.openfoodfacts.org"]
+
+  App -- "Tailscale · HTTPS + Bearer<br/>sync, catalog" --> Serve
+  Dev -- "Tailscale · SSH / rsync" --> Server
+  Dev -. "JS bundle (Expo Go)" .-> App
+  API -- "HTTPS, User-Agent,<br/>≤10 search/хв" --> OFF
+
+  classDef later stroke-dasharray: 5 5,opacity:0.6
+```
+
+### 2. Компоненти застосунку і сервера
+
+```mermaid
+flowchart TB
+  subgraph App["app/src"]
+    UI["features/*<br/>Сьогодні · Додати · Перевірка запису ·<br/>Мої продукти · Налаштування"]
+    Domain["domain/<br/>calc.ts · goals.ts · types"]
+    Repo["db/<br/>Drizzle схема + репозиторії"]
+    Sync["sync/<br/>dirty-рядки · push/pull · курсор"]
+    Client["api/<br/>типізований клієнт з OpenAPI"]
+    UI --> Domain
+    UI --> Repo
+    Repo --> Sync
+    Sync --> Client
+    UI --> Client
+  end
+
+  subgraph Srv["server/app"]
+    Routers["api/<br/>crud · sync · catalog · health"]
+    Services["services/<br/>sync_service · catalog_service"]
+    OffClient["off/<br/>client · rate limiter · mapper"]
+    Models["models/ + db/<br/>SQLAlchemy 2 · Alembic"]
+    Voice["voice/ (Фаза 6)<br/>stt · llm_parse · matcher"]:::later
+    Routers --> Services
+    Services --> Models
+    Services --> OffClient
+    Routers -.-> Voice
+    Voice -.-> Models
+  end
+
+  Client -- "HTTPS JSON" --> Routers
+  classDef later stroke-dasharray: 5 5,opacity:0.6
+```
+
+### 3. Модель даних
+
+```mermaid
+erDiagram
+  PRODUCTS ||--o{ PRODUCT_ALIASES : "має синоніми"
+  PRODUCTS ||--o{ PORTIONS : "має порції"
+  RECIPES  ||--o{ PORTIONS : "має порції"
+  RECIPES  ||--|{ RECIPE_ITEMS : "складається з"
+  PRODUCTS ||--o{ RECIPE_ITEMS : "входить у"
+  PRODUCTS ||--o{ LOG_ENTRIES : "записано"
+  RECIPES  ||--o{ LOG_ENTRIES : "записано"
+  CATALOG_PRODUCTS ||--o| PRODUCTS : "adopt (копія)"
+
+  PRODUCTS {
+    uuid id PK
+    text name "моя назва (uk)"
+    text original_name
+    numeric kcal_100g
+    numeric protein_100g
+    numeric fat_100g
+    numeric carbs_100g
+    numeric fiber_100g
+    text source "manual | off"
+    text barcode
+    text off_code
+    timestamptz updated_at
+    timestamptz deleted_at
+    bigint server_seq
+  }
+  PRODUCT_ALIASES {
+    uuid id PK
+    uuid product_id FK
+    text alias
+  }
+  PORTIONS {
+    uuid id PK
+    uuid product_id FK "або"
+    uuid recipe_id FK "або"
+    text name "моя порція"
+    numeric grams
+  }
+  RECIPES {
+    uuid id PK
+    text name
+    numeric cooked_weight_g
+  }
+  RECIPE_ITEMS {
+    uuid id PK
+    uuid recipe_id FK
+    uuid product_id FK
+    numeric raw_grams
+  }
+  LOG_ENTRIES {
+    uuid id PK
+    date day "локальний день"
+    text meal "breakfast|lunch|dinner|snack"
+    uuid product_id FK "або"
+    uuid recipe_id FK "або"
+    numeric grams
+    numeric kcal "знімок"
+    numeric protein "знімок"
+    numeric fat "знімок"
+    numeric carbs "знімок"
+    text source "manual|barcode|repeat|voice"
+  }
+  GOALS {
+    uuid id PK
+    date valid_from
+    int kcal
+    int protein_g
+    int fat_g
+    int carbs_g
+  }
+  CATALOG_PRODUCTS {
+    text code PK "штрихкод OFF"
+    text name_pl
+    text name_uk
+    text name_en
+    text brand
+    text_array countries
+    numeric kcal_100g
+    jsonb nutriments
+    timestamptz fetched_at
+  }
+```
+
+`PROFILE` (зріст, вага, вік, стать, активність) — одна запис-таблиця, на діаграмі не показана. Всі таблиці, крім `CATALOG_PRODUCTS`, синхронізуються і мають `updated_at`, `deleted_at`, `server_seq`.
+
+### 4. Сценарій: продукт за штрихкодом → запис
+
+```mermaid
+sequenceDiagram
+  actor U as Я
+  participant A as App
+  participant L as SQLite
+  participant S as API
+  participant C as Postgres (кеш)
+  participant O as OFF API
+
+  U->>A: сканую штрихкод
+  A->>L: шукаю серед моїх products
+  alt вже є
+    L-->>A: продукт
+  else немає
+    A->>S: GET /catalog/barcode/{code}
+    S->>C: SELECT catalog_products
+    alt в кеші
+      C-->>S: продукт
+    else немає в кеші
+      S->>O: GET /api/v2/product/{code}
+      O-->>S: JSON
+      S->>C: INSERT кеш
+    end
+    S-->>A: продукт (pl/uk/en)
+    U->>A: adopt: моя назва, синоніми, порція
+    A->>L: INSERT products, aliases, portions (dirty)
+  end
+  A->>U: Перевірка запису: продукт + грами
+  U->>A: Зберегти
+  A->>A: calc.ts → ккал/Б/Ж/В
+  A->>L: INSERT log_entries зі знімком
+  A-)S: sync push (у фоні, коли є зв'язок)
+```
+
+### 5. Сценарій: офлайн-синхронізація
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant L as SQLite
+  participant S as API
+  participant P as Postgres
+
+  Note over A,L: офлайн: усі зміни пишуться в SQLite<br/>з updated_at, рядок позначається dirty
+  A->>A: тригер: старт / foreground / після запису / мережа з'явилась
+  A->>L: SELECT dirty rows
+  A->>S: POST /sync/push {changes[]}
+  S->>P: upsert, якщо incoming.updated_at > stored.updated_at (LWW)
+  P-->>S: присвоєно server_seq
+  S-->>A: ok + відхилені (застарілі)
+  A->>L: зняти dirty
+  A->>S: GET /sync/pull?since=cursor
+  S->>P: SELECT ... WHERE server_seq > cursor LIMIT 500
+  S-->>A: changes[] + new cursor
+  A->>L: apply changes (LWW), зберегти cursor
+```
+
+### 6. Сценарій: голос (Фаза 6, для довідки)
+
+```mermaid
+sequenceDiagram
+  actor U as Я
+  participant A as App
+  participant S as API
+  participant W as Whisper
+  participant M as Ollama LLM
+  participant P as Postgres
+
+  U->>A: «на сніданок моя вівсянка і два яйця»
+  A->>S: POST /voice (m4a)
+  S->>W: транскрипція
+  W-->>S: текст
+  S->>P: мої aliases + portions
+  S->>M: текст + aliases, JSON Schema
+  M-->>S: {items:[{name, qty, unit}]}
+  S->>P: matcher: alias → pg_trgm → catalog
+  S-->>A: Перевірка запису (status: matched/ambiguous/unknown)
+  U->>A: перевіряю, Зберегти
+  Note over A: далі той самий шлях, що й для ручного запису
+```
+
+## Модель даних: опис
+
+Синхронізовані таблиці мають спільні поля: `id uuid`, `created_at`, `updated_at`, `deleted_at`, `server_seq`.
+- `products`: назва (моя, українською), оригінальна назва, ккал/білки/жири/вуглеводи/клітковина на 100 г, `source` (manual/off), `barcode`, `off_code`
+- `product_aliases`: синонім → product_id (знадобиться для голосу; уже зараз використовується в пошуку)
+- `portions`: «моя порція» → product_id або recipe_id, грами
+- `recipes` + `recipe_items`: склад у сирих грамах, вага готової страви
+- `log_entries`: дата (локальний день), прийом їжі, посилання на продукт або страву, грами, **знімок нутрієнтів**
+- `goals` (ккал і Б/Ж/В з датою початку дії) та `profile` (для формули Міффліна–Сан Жеора)
+
+Тільки на сервері: `catalog_products` (кеш OFF: код, назви pl/uk/en, бренд, країни, нутрієнти, `fetched_at`; індекс `pg_trgm`).
+
+## Структура репозиторію
+
+```
+traking-calories/
+├─ docs/requirements.md         функціональні й нефункціональні вимоги
+├─ docs/architecture.md         system design: діаграми з розділу вище (Mermaid)
+├─ docs/screens.md              опис екранів і користувацьких сценаріїв
+├─ docs/adr/                    ADR: стек, синхронізація, розрахунок у TS, OFF через API
+├─ infra/docker-compose.yml     api, postgres, backup
+├─ infra/scripts/               deploy.sh (rsync + compose up), backup/restore
+├─ server/                      FastAPI: app/{api,db,models,services,off}, alembic/, tests/
+├─ app/                         Expo (TypeScript, expo-router)
+│  └─ src/{domain,db,sync,api,features,ui}
+└─ openapi.json → app/src/api/schema.d.ts (openapi-typescript)
+```
+
