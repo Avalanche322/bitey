@@ -1,0 +1,92 @@
+/** @jest-environment node */
+import type { Api, AuthResponse } from '@/api/client';
+import { countDirty, getById, getMeta, list, save, setMeta } from '@/db/repo';
+import { openTestDb } from '@/db/testing';
+import { CURSOR_KEY } from '@/sync/engine';
+
+import { loadAccount } from './account';
+import { dropToken, endSession, isOtherUser, startSession } from './session';
+import type { TokenStore } from './storage';
+
+function memoryTokens(): TokenStore & { value: string | null } {
+  const store = {
+    value: null as string | null,
+    get: async () => store.value,
+    set: async (token: string) => void (store.value = token),
+    clear: async () => void (store.value = null),
+  };
+  return store;
+}
+
+const olena: AuthResponse = { token: 't-olena', user: { id: 'u-1', username: 'olena' } };
+const taras: AuthResponse = { token: 't-taras', user: { id: 'u-2', username: 'taras' } };
+
+async function addProduct(db: Awaited<ReturnType<typeof openTestDb>>) {
+  return save(db, 'products', {
+    name: 'Вівсянка',
+    original_name: null,
+    kcal_100g: 370,
+    protein_100g: 13,
+    fat_100g: 7,
+    carbs_100g: 60,
+    fiber_100g: null,
+    source: 'manual',
+    barcode: null,
+    off_code: null,
+    is_favorite: false,
+  });
+}
+
+it('signing in again as the same user keeps local data and unsynced changes', async () => {
+  const db = await openTestDb();
+  const tokens = memoryTokens();
+  await startSession(db, tokens, olena);
+  const p = await addProduct(db);
+  await dropToken(tokens); // the server refused the session
+
+  expect(tokens.value).toBeNull();
+  expect(await loadAccount(db)).toEqual(olena.user); // still knows whose data this is
+  await startSession(db, tokens, { ...olena, token: 't-olena-2' });
+
+  expect(tokens.value).toBe('t-olena-2');
+  expect(await getById(db, 'products', p.id)).not.toBeNull();
+  expect(await countDirty(db)).toBe(1);
+});
+
+it('another user starts from an empty phone', async () => {
+  const db = await openTestDb();
+  const tokens = memoryTokens();
+  await startSession(db, tokens, olena);
+  await addProduct(db);
+  await setMeta(db, CURSOR_KEY, '42');
+
+  await startSession(db, tokens, taras);
+
+  expect(await list(db, 'products', { includeDeleted: true })).toEqual([]);
+  expect(await getMeta(db, CURSOR_KEY)).toBeNull();
+  expect(await loadAccount(db)).toEqual(taras.user);
+  expect(tokens.value).toBe('t-taras');
+});
+
+it('logout tells the server, forgets the token and wipes the phone, even offline', async () => {
+  const db = await openTestDb();
+  const tokens = memoryTokens();
+  await startSession(db, tokens, olena);
+  await addProduct(db);
+  await setMeta(db, CURSOR_KEY, '7');
+  const logout = jest.fn().mockRejectedValue(new Error('offline'));
+
+  await endSession(db, tokens, { logout } as unknown as Api);
+
+  expect(logout).toHaveBeenCalled();
+  expect(tokens.value).toBeNull();
+  expect(await loadAccount(db)).toBeNull();
+  expect(await countDirty(db)).toBe(0);
+  expect(await getMeta(db, CURSOR_KEY)).toBeNull();
+});
+
+it('tells when a different account is about to sign in', () => {
+  expect(isOtherUser(null, 'olena')).toBe(false);
+  expect(isOtherUser('olena', ' Olena ')).toBe(false);
+  expect(isOtherUser('olena', 'taras')).toBe(true);
+});

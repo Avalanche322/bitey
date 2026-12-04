@@ -1,0 +1,125 @@
+/** Row types mirror server/app/schemas.py (the *Read schemas). Timestamps are ISO 8601 UTC. */
+
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export const MEALS: readonly Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+export type LogSource = 'manual' | 'barcode' | 'repeat' | 'voice';
+export type ProductSource = 'manual' | 'off';
+export type Sex = 'male' | 'female';
+export type Activity = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
+
+export interface Nutrients {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  fiber: number | null;
+}
+
+export interface Per100 {
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  fiber_100g: number | null;
+}
+
+export interface SyncFields {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  server_seq: number | null;
+}
+
+export interface Product extends SyncFields, Per100 {
+  name: string;
+  original_name: string | null;
+  source: ProductSource;
+  barcode: string | null;
+  off_code: string | null;
+  is_favorite: boolean;
+}
+
+export interface ProductAlias extends SyncFields {
+  product_id: string;
+  alias: string;
+}
+
+export interface Recipe extends SyncFields {
+  name: string;
+  cooked_weight_g: number | null;
+  is_favorite: boolean;
+}
+
+export interface RecipeItem extends SyncFields {
+  recipe_id: string;
+  product_id: string;
+  raw_grams: number;
+}
+
+export interface Portion extends SyncFields {
+  product_id: string | null;
+  recipe_id: string | null;
+  name: string;
+  grams: number;
+}
+
+export interface LogEntry extends SyncFields {
+  day: string; // YYYY-MM-DD, local day
+  meal: Meal;
+  product_id: string | null;
+  recipe_id: string | null;
+  name_snapshot: string;
+  grams: number;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  fiber: number | null;
+  source: LogSource;
+}
+
+export interface Goal extends SyncFields {
+  valid_from: string; // YYYY-MM-DD
+  kcal: number;
+  protein_g: number;
+  fat_g: number;
+  carbs_g: number;
+}
+
+export interface Profile extends SyncFields {
+  sex: Sex | null;
+  birth_date: string | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  activity: Activity | null;
+}
+
+export interface TableRows {
+  products: Product;
+  product_aliases: ProductAlias;
+  recipes: Recipe;
+  recipe_items: RecipeItem;
+  portions: Portion;
+  log_entries: LogEntry;
+  goals: Goal;
+  profile: Profile;
+}
+
+export type TableName = keyof TableRows;
+
+/** Parents first: the order rows are pushed in (matches SYNC_MODELS on the server). */
+export const SYNC_TABLES: readonly TableName[] = [
+  'products',
+  'product_aliases',
+  'recipes',
+  'recipe_items',
+  'portions',
+  'log_entries',
+  'goals',
+  'profile',
+];
+
+/** What a caller provides when saving: sync fields are filled in by the repository. */
+export type Draft<T extends SyncFields> = Omit<T, keyof SyncFields> & { id?: string };

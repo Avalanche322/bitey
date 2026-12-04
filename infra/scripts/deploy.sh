@@ -17,8 +17,8 @@ rsync -az --delete \
 # Create infra/.env with random secrets on first deploy. Values never leave the server.
 ssh "$HOST" "cd $REMOTE_DIR/infra && if [ ! -f .env ]; then
     umask 077
-    printf 'POSTGRES_PASSWORD=%s\nAPI_TOKEN=%s\nBACKUP_DIR=./backups\n' \
-        \"\$(openssl rand -hex 24)\" \"\$(openssl rand -hex 32)\" > .env
+    printf 'POSTGRES_PASSWORD=%s\nREGISTRATION_ENABLED=true\nBACKUP_DIR=./backups\n' \
+        \"\$(openssl rand -hex 24)\" > .env
     echo 'Created infra/.env with new secrets'
 fi
 mkdir -p backups

@@ -1,29 +1,29 @@
-import secrets
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.db.session import get_session
+from app.models import User
+from app.services import auth
 
 _bearer = HTTPBearer(auto_error=False)
 
+SessionDep = Annotated[Session, Depends(get_session)]
+BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
-def require_token(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> None:
-    """Reject requests without `Authorization: Bearer <API_TOKEN>` (docs/adr/0005)."""
-    expected = get_settings().api_token
-    if credentials is None or not secrets.compare_digest(
-        credentials.credentials.encode(), expected.encode()
-    ):
+
+def current_user(credentials: BearerDep, session: SessionDep) -> User:
+    """The signed-in user from `Authorization: Bearer <session token>` (docs/adr/0007)."""
+    user = auth.user_for_token(session, credentials.credentials) if credentials else None
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing bearer token",
+            detail="Увійдіть в акаунт",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return user
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
+CurrentUser = Annotated[User, Depends(current_user)]

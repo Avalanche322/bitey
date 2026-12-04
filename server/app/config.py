@@ -13,10 +13,18 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://calories:calories@localhost:5432/calories",
         description="SQLAlchemy URL of the PostgreSQL database.",
     )
-    api_token: str = Field(
-        min_length=32,
-        description="Bearer token the mobile app must send. Generate with `openssl rand -hex 32`.",
+
+    # Accounts (docs/adr/0007-accounts-and-auth.md)
+    registration_enabled: bool = Field(
+        default=True, description="Allow new accounts from the app. Set false once all exist."
     )
+    session_ttl_days: int = 90  # extended on use
+    # Login/registration attempts per username and per client address.
+    auth_attempts_per_minute: int = 10
+
+    # Browser origins allowed to call the API. Empty in production (the iOS app is not a
+    # browser); set only for the web dev preview, e.g. ["http://localhost:8081"].
+    cors_origins: list[str] = []
 
     # Open Food Facts (docs/adr/0004-open-food-facts-api.md)
     off_search_url: str = "https://search.openfoodfacts.org/search"

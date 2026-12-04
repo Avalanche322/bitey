@@ -52,11 +52,14 @@ def _map_unique(raw_items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(rows.values())
 
 
-def _adopted_ids(session: Session, codes: Sequence[str]) -> dict[str, uuid.UUID]:
+def _adopted_ids(
+    session: Session, user_id: uuid.UUID, codes: Sequence[str]
+) -> dict[str, uuid.UUID]:
+    """The catalog is shared; "already in my products" is per user."""
     if not codes:
         return {}
     stmt = select(Product.off_code, Product.id).where(
-        Product.off_code.in_(codes), Product.deleted_at.is_(None)
+        Product.user_id == user_id, Product.off_code.in_(codes), Product.deleted_at.is_(None)
     )
     return {code: pid for code, pid in session.execute(stmt).all() if code is not None}
 
@@ -65,8 +68,10 @@ def _as_dict(product: CatalogProduct) -> dict[str, Any]:
     return {c.key: getattr(product, c.key) for c in CatalogProduct.__table__.columns}
 
 
-def _with_adopted(session: Session, products: Sequence[CatalogProduct]) -> list[dict[str, Any]]:
-    adopted = _adopted_ids(session, [p.code for p in products])
+def _with_adopted(
+    session: Session, user_id: uuid.UUID, products: Sequence[CatalogProduct]
+) -> list[dict[str, Any]]:
+    adopted = _adopted_ids(session, user_id, [p.code for p in products])
     return [{**_as_dict(p), "adopted_product_id": adopted.get(p.code)} for p in products]
 
 
@@ -98,7 +103,9 @@ def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProdu
     return list(session.scalars(stmt))
 
 
-def search(session: Session, off: OffClient, text: str, limit: int) -> dict[str, Any]:
+def search(
+    session: Session, user_id: uuid.UUID, off: OffClient, text: str, limit: int
+) -> dict[str, Any]:
     query = normalize_query(text)
     if len(query) < MIN_QUERY_LENGTH:
         return {"items": [], "source": "cache", "off_available": True}
@@ -107,13 +114,21 @@ def search(session: Session, off: OffClient, text: str, limit: int) -> dict[str,
     remembered = session.get(CatalogQuery, query)
     if remembered is not None and remembered.fetched_at > utcnow() - ttl:
         items = _search_cache(session, query, limit)
-        return {"items": _with_adopted(session, items), "source": "cache", "off_available": True}
+        return {
+            "items": _with_adopted(session, user_id, items),
+            "source": "cache",
+            "off_available": True,
+        }
 
     try:
         hits = off.search(query)
     except OffUnavailable:
         items = _search_cache(session, query, limit)
-        return {"items": _with_adopted(session, items), "source": "cache", "off_available": False}
+        return {
+            "items": _with_adopted(session, user_id, items),
+            "source": "cache",
+            "off_available": False,
+        }
 
     rows = _map_unique(hits)
     _upsert(session, rows)
@@ -127,20 +142,24 @@ def search(session: Session, off: OffClient, text: str, limit: int) -> dict[str,
     ranked = sorted(stored, key=lambda p: (p.country_rank, not _mentions(p, query), order[p.code]))[
         :limit
     ]
-    return {"items": _with_adopted(session, ranked), "source": "off", "off_available": True}
+    return {
+        "items": _with_adopted(session, user_id, ranked),
+        "source": "off",
+        "off_available": True,
+    }
 
 
-def by_barcode(session: Session, off: OffClient, code: str) -> dict[str, Any]:
+def by_barcode(session: Session, user_id: uuid.UUID, off: OffClient, code: str) -> dict[str, Any]:
     cached = session.get(CatalogProduct, code)
     ttl = timedelta(days=get_settings().catalog_product_ttl_days)
     if cached is not None and cached.fetched_at > utcnow() - ttl:
-        return _with_adopted(session, [cached])[0]
+        return _with_adopted(session, user_id, [cached])[0]
 
     try:
         raw = off.product(code)
     except OffUnavailable as exc:
         if cached is not None:  # stale is better than nothing
-            return _with_adopted(session, [cached])[0]
+            return _with_adopted(session, user_id, [cached])[0]
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "Open Food Facts is unavailable, try later"
         ) from exc
@@ -148,7 +167,7 @@ def by_barcode(session: Session, off: OffClient, code: str) -> dict[str, Any]:
     row = to_catalog_row(raw) if raw is not None else None
     if row is None:
         if cached is not None:
-            return _with_adopted(session, [cached])[0]
+            return _with_adopted(session, user_id, [cached])[0]
         detail = (
             "Barcode not found in Open Food Facts"
             if raw is None
@@ -160,16 +179,16 @@ def by_barcode(session: Session, off: OffClient, code: str) -> dict[str, Any]:
     session.commit()
     product = session.get(CatalogProduct, code, populate_existing=True)
     assert product is not None
-    return _with_adopted(session, [product])[0]
+    return _with_adopted(session, user_id, [product])[0]
 
 
-def adopt(session: Session, code: str, request: AdoptRequest) -> dict[str, Any]:
+def adopt(session: Session, user_id: uuid.UUID, code: str, request: AdoptRequest) -> dict[str, Any]:
     catalog = session.get(CatalogProduct, code)
     if catalog is None:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "Unknown catalog product: search or scan it first"
         )
-    existing = _adopted_ids(session, [code]).get(code)
+    existing = _adopted_ids(session, user_id, [code]).get(code)
     if existing is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -180,6 +199,7 @@ def adopt(session: Session, code: str, request: AdoptRequest) -> dict[str, Any]:
 
     product = Product(
         id=request.id or uuid.uuid4(),
+        user_id=user_id,
         name=request.name or catalog.name_uk or catalog.name,
         original_name=catalog.name,
         kcal_100g=catalog.kcal_100g,
@@ -195,9 +215,12 @@ def adopt(session: Session, code: str, request: AdoptRequest) -> dict[str, Any]:
     session.add(product)
 
     unique_aliases = dict.fromkeys(a.strip() for a in request.aliases if a.strip())
-    aliases = [ProductAlias(product_id=product.id, alias=a) for a in unique_aliases]
+    aliases = [
+        ProductAlias(user_id=user_id, product_id=product.id, alias=a) for a in unique_aliases
+    ]
     portions = [
-        Portion(product_id=product.id, name=p.name, grams=p.grams) for p in request.portions
+        Portion(user_id=user_id, product_id=product.id, name=p.name, grams=p.grams)
+        for p in request.portions
     ]
     session.add_all([*aliases, *portions])
     session.commit()

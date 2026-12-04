@@ -27,7 +27,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://calories:${POSTGRES_PASSWORD}@db:5432/calories
-      API_TOKEN: ${API_TOKEN:?set in infra/.env}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
     # Only reachable from the server itself; `tailscale serve` publishes it to the tailnet.
     ports:
       - "127.0.0.1:8000:8000"

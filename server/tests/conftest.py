@@ -3,10 +3,10 @@
 Set TEST_DATABASE_URL to a disposable database; it is wiped and migrated at session start.
 """
 
+import itertools
 import json
 import os
-import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 import respx
@@ -21,15 +21,17 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 if not TEST_DATABASE_URL:
     pytest.exit("TEST_DATABASE_URL is not set (a disposable PostgreSQL database)", returncode=2)
 
-TOKEN = secrets.token_hex(32)
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
-os.environ["API_TOKEN"] = TOKEN
 
 from app.config import get_settings  # noqa: E402  (env must be set first)
 from app.db.session import get_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.models import SYNC_MODELS, CatalogProduct, CatalogQuery  # noqa: E402
+from app.models import SYNC_MODELS, AuthSession, CatalogProduct, CatalogQuery, User  # noqa: E402
 from app.off.client import OffClient, get_off_client  # noqa: E402
+from app.services.auth import AttemptLimiter, get_attempt_limiter  # noqa: E402
+
+PASSWORD = "correct horse battery"
+_usernames = (f"user{i}" for i in itertools.count())
 
 SERVER_DIR = os.path.dirname(os.path.dirname(__file__))
 
@@ -50,13 +52,18 @@ def _clean_tables() -> Iterator[None]:
     yield
     names = [m.__tablename__ for m in SYNC_MODELS]  # type: ignore[attr-defined]
     names += [CatalogProduct.__tablename__, CatalogQuery.__tablename__]
+    names += [AuthSession.__tablename__, User.__tablename__]
     with get_engine().begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(names)}"))
 
 
 @pytest.fixture
 def app() -> FastAPI:
-    return create_app()
+    app = create_app()
+    # Tests register many accounts from one address; test_auth.py checks the real limit.
+    limiter = AttemptLimiter(per_minute=10_000)
+    app.dependency_overrides[get_attempt_limiter] = lambda: limiter
+    return app
 
 
 @pytest.fixture
@@ -68,10 +75,38 @@ def off(app: FastAPI) -> Iterator[respx.MockRouter]:
         yield mock
 
 
+def register(client: TestClient, username: str, password: str = PASSWORD) -> dict:
+    resp = client.post("/api/v1/auth/register", json={"username": username, "password": password})
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
 @pytest.fixture
-def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
-        yield c
+def new_client(app: FastAPI) -> Iterator[Callable[[], TestClient]]:
+    """Makes clients signed in as fresh, separate users."""
+    opened: list[TestClient] = []
+
+    def make() -> TestClient:
+        c = TestClient(app)
+        c.__enter__()
+        opened.append(c)
+        token = register(c, next(_usernames))["token"]
+        c.headers["Authorization"] = f"Bearer {token}"
+        return c
+
+    yield make
+    for c in opened:
+        c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def client(new_client: Callable[[], TestClient]) -> TestClient:
+    return new_client()
+
+
+@pytest.fixture
+def other_client(new_client: Callable[[], TestClient]) -> TestClient:
+    return new_client()
 
 
 @pytest.fixture

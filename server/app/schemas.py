@@ -3,13 +3,15 @@ clients get a 422 with a clear message instead of a database error."""
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import (
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
+    StringConstraints,
     create_model,
     model_validator,
 )
@@ -242,13 +244,15 @@ MAX_PUSH_CHANGES = 500
 
 class SyncRow(BaseModel):
     """Full row state as the client stores it. updated_at is the last-write-wins clock and
-    must carry a timezone; server_seq is accepted (clients echo rows back) but ignored."""
+    must carry a timezone; server_seq and user_id are accepted (clients echo rows back) but
+    ignored: the owner always comes from the session."""
 
     id: uuid.UUID
     created_at: AwareDatetime | None = None
     updated_at: AwareDatetime
     deleted_at: AwareDatetime | None = None
     server_seq: int | None = None
+    user_id: uuid.UUID | None = None
 
 
 def _sync_row_schema(fields: type[BaseModel]) -> type[BaseModel]:
@@ -313,3 +317,46 @@ class PullResponse(BaseModel):
     changes: list[SyncChange]
     cursor: int
     has_more: bool
+
+
+# ---------- accounts (docs/adr/0007-accounts-and-auth.md) ----------
+
+
+def _normalize_username(value: Any) -> Any:
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+# Normalized before the pattern check, so "  Olena " registers as "olena".
+Username = Annotated[
+    str, BeforeValidator(_normalize_username), StringConstraints(pattern=r"^[a-z0-9._-]{3,32}$")
+]
+DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+
+
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: Username = Field(description="3–32 characters: a–z, 0–9, dot, dash, underscore")
+    password: str = Field(min_length=8, max_length=128)
+    device_name: DeviceName | None = None
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+    device_name: DeviceName | None = None
+
+
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    username: str
+    created_at: datetime
+
+
+class AuthResponse(BaseModel):
+    token: str = Field(description="Session token: send as `Authorization: Bearer <token>`")
+    user: UserRead

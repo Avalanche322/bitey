@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, DateTime, FetchedValue, MetaData
+from sqlalchemy import BigInteger, DateTime, FetchedValue, ForeignKey, MetaData
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Stable constraint names, so Alembic autogenerate produces predictable migrations.
@@ -30,9 +30,14 @@ class SyncMixin:
     - ``deleted_at`` marks a soft delete, so deletions also propagate through sync.
     - ``server_seq`` is assigned by a database trigger on every insert/update and is the
       cursor clients pull from. It is never written by application code.
+    - ``user_id`` is the owner (docs/adr/0007-accounts-and-auth.md). The server sets it from
+      the session; clients never send it, and every query filters by it.
     """
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True

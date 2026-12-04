@@ -1,0 +1,212 @@
+/** Small set of shared building blocks, so screens stay short and consistent. */
+import type { ReactNode } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useTheme } from './theme';
+
+export function Screen({ children, scroll = true, edges }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[] }) {
+  const t = useTheme();
+  const body = scroll ? (
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.screen, { flex: 1 }]}>{children}</View>
+  );
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={edges ?? ['top']}>
+      {body}
+    </SafeAreaView>
+  );
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return <View style={[styles.card, { backgroundColor: t.card }, style]}>{children}</View>;
+}
+
+export function Title({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  return <Text style={[styles.title, { color: t.text }]}>{children}</Text>;
+}
+
+export function Label({ children, muted }: { children: ReactNode; muted?: boolean }) {
+  const t = useTheme();
+  return <Text style={{ color: muted ? t.muted : t.text, fontSize: muted ? 13 : 16 }}>{children}</Text>;
+}
+
+export function SectionHeader({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{children}</Text>
+      {right}
+    </View>
+  );
+}
+
+type ButtonKind = 'primary' | 'secondary' | 'danger' | 'plain';
+
+export function Button({
+  title,
+  onPress,
+  kind = 'primary',
+  disabled,
+  style,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: ButtonKind;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const t = useTheme();
+  const bg = { primary: t.accent, secondary: t.card, danger: t.card, plain: 'transparent' }[kind];
+  const fg = { primary: t.accentText, secondary: t.accent, danger: t.danger, plain: t.accent }[kind];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+        kind === 'plain' && { paddingHorizontal: 0, minHeight: 0, paddingVertical: 6 },
+        style,
+      ]}>
+      <Text style={{ color: fg, fontSize: 17, fontWeight: '600' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function Field({ label, style, ...input }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return (
+    <View style={[{ gap: 4 }, style]}>
+      {label ? <Text style={{ color: t.muted, fontSize: 13 }}>{label}</Text> : null}
+      <TextInput
+        placeholderTextColor={t.muted}
+        {...input}
+        style={[styles.input, { color: t.text, backgroundColor: t.card, borderColor: t.border }]}
+      />
+    </View>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T | null;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  const t = useTheme();
+  return (
+    <View style={[styles.segmented, { backgroundColor: t.track }]}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segment, active && { backgroundColor: t.card }]}>
+            <Text style={{ color: t.text, fontWeight: active ? '600' : '400', fontSize: 14 }} numberOfLines={1}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function ProgressBar({ value, max, color }: { value: number; max: number; color?: string }) {
+  const t = useTheme();
+  const share = max > 0 ? Math.min(1, value / max) : 0;
+  const over = max > 0 && value > max;
+  return (
+    <View style={[styles.track, { backgroundColor: t.track }]}>
+      <View style={{ width: `${share * 100}%`, height: '100%', borderRadius: 4, backgroundColor: over ? t.danger : (color ?? t.accent) }} />
+    </View>
+  );
+}
+
+export function Row({
+  title,
+  subtitle,
+  right,
+  onPress,
+  onLongPress,
+}: {
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      disabled={!onPress && !onLongPress}
+      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+export function Chip({ title, onPress, active }: { title: string; onPress: () => void; active?: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.chip, { borderColor: active ? t.accent : t.border, backgroundColor: active ? t.accent : 'transparent' }]}>
+      <Text style={{ color: active ? t.accentText : t.text, fontSize: 14 }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function Separator() {
+  const t = useTheme();
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.border }} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 16, gap: 12, paddingBottom: 48 },
+  card: { borderRadius: 14, padding: 14, gap: 10 },
+  title: { fontSize: 28, fontWeight: '700' },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17 },
+  segmented: { flexDirection: 'row', borderRadius: 9, padding: 2 },
+  segment: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 7 },
+  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 44 },
+  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+});

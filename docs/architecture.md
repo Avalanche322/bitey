@@ -19,7 +19,8 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 - **Офлайн-синхронізація:** телефон працює з локальною SQLite. Записи мають клієнтські UUID, `updated_at`, `deleted_at` (м'яке видалення) та серверний монотонний `server_seq`. Синхронізація: `push` локальних змін, потім `pull` після курсора. Конфлікти вирішуються за принципом last-write-wins по `updated_at`.
 - **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
 - **Єдиний екран «Перевірка запису» (у коді — draft)** для всіх способів додавання: ручний вибір, штрихкод, «повторити вчорашнє», а пізніше голос. Голосовий конвеєр потім просто заповнюватиме той самий draft.
-- **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає, API додатково захищене Bearer-токеном.
+- **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає. Адреса сервера вшита в збірку застосунку, підключення автоматичне.
+- **Акаунти:** логін і пароль, сесійний токен у Keychain, усі дані прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)).
 
 ## Open Food Facts: API замість дампу
 
@@ -87,7 +88,7 @@ flowchart TB
   subgraph App["app/src"]
     UI["features/*<br/>Сьогодні · Додати · Перевірка запису ·<br/>Мої продукти · Налаштування"]
     Domain["domain/<br/>calc.ts · goals.ts · types"]
-    Repo["db/<br/>Drizzle схема + репозиторії"]
+    Repo["db/<br/>SQL-схема + репозиторії"]
     Sync["sync/<br/>dirty-рядки · push/pull · курсор"]
     Client["api/<br/>типізований клієнт з OpenAPI"]
     UI --> Domain
@@ -126,6 +127,22 @@ erDiagram
   PRODUCTS ||--o{ LOG_ENTRIES : "записано"
   RECIPES  ||--o{ LOG_ENTRIES : "записано"
   CATALOG_PRODUCTS ||--o| PRODUCTS : "adopt (копія)"
+  USERS ||--o{ SESSIONS : "входи"
+  USERS ||--o{ PRODUCTS : "власник"
+  USERS ||--o{ RECIPES : "власник"
+  USERS ||--o{ LOG_ENTRIES : "власник"
+
+  USERS {
+    uuid id PK
+    text username "унікальний"
+    text password_hash "Argon2id"
+  }
+  SESSIONS {
+    uuid id PK
+    uuid user_id FK
+    text token_hash "SHA-256"
+    timestamptz expires_at
+  }
 
   PRODUCTS {
     uuid id PK
@@ -200,7 +217,7 @@ erDiagram
   }
 ```
 
-`PROFILE` (зріст, вага, вік, стать, активність) — одна запис-таблиця, на діаграмі не показана. Всі таблиці, крім `CATALOG_PRODUCTS`, синхронізуються і мають `updated_at`, `deleted_at`, `server_seq`.
+`PROFILE` (зріст, вага, вік, стать, активність), `GOALS` та решта зв'язків «власник» на діаграмі скорочені. Усі таблиці, крім `CATALOG_PRODUCTS`, `USERS` і `SESSIONS`, синхронізуються і мають `user_id`, `updated_at`, `deleted_at`, `server_seq`.
 
 ### 4. Сценарій: продукт за штрихкодом → запис
 
@@ -287,7 +304,8 @@ sequenceDiagram
 
 ## Модель даних: опис
 
-Синхронізовані таблиці мають спільні поля: `id uuid`, `created_at`, `updated_at`, `deleted_at`, `server_seq`.
+Синхронізовані таблиці мають спільні поля: `id uuid`, `user_id` (власник, лише на сервері), `created_at`, `updated_at`, `deleted_at`, `server_seq`.
+- `users`, `sessions`: акаунти й сесії ([ADR 0007](adr/0007-accounts-and-auth.md)); не синхронізуються
 - `products`: назва (моя, українською), оригінальна назва, ккал/білки/жири/вуглеводи/клітковина на 100 г, `source` (manual/off), `barcode`, `off_code`
 - `product_aliases`: синонім → product_id (знадобиться для голосу; уже зараз використовується в пошуку)
 - `portions`: «моя порція» → product_id або recipe_id, грами

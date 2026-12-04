@@ -187,10 +187,11 @@ def test_crud_changes_appear_in_pull(client, product):
 
 def test_pull_waits_for_uncommitted_writer(client):
     """A row whose server_seq is taken but not yet committed must not be skipped."""
+    user_id = client.get("/api/v1/auth/me").json()["id"]
     result: dict = {}
     reader = threading.Thread(target=lambda: result.update(pull(client)))
     with get_engine().connect() as writer:
-        writer.execute(insert(Product).values(name="Повільний запис", kcal_100g=1))
+        writer.execute(insert(Product).values(user_id=user_id, name="Повільний запис", kcal_100g=1))
         # The writer holds the sync lock until it commits; pull must wait for it.
         reader.start()
         reader.join(timeout=0.5)
@@ -202,6 +203,6 @@ def test_pull_waits_for_uncommitted_writer(client):
     assert [c["row"]["name"] for c in result["changes"]] == ["Повільний запис"]
 
 
-def test_sync_requires_token(anon_client):
+def test_sync_requires_sign_in(anon_client):
     assert anon_client.get(PULL).status_code == 401
     assert anon_client.post(PUSH, json={"changes": []}).status_code == 401

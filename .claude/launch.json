@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "app-web",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "cd app && eval \"$(fnm env --shell zsh)\" && fnm use 24 >/dev/null && CI=1 npx expo start --web --port 8081"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "app-web-local",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-c",
+        "cd app && eval \"$(fnm env --shell zsh)\" && fnm use 24 >/dev/null && EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001 CI=1 npx expo start --web --clear --port 8082"
+      ],
+      "port": 8082
+    }
+  ]
+}

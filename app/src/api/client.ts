@@ -1,0 +1,139 @@
+/**
+ * Typed client for the home server (server/app/api). Everything except /health, register and
+ * login needs the session token (docs/adr/0007-accounts-and-auth.md).
+ */
+import type { TableName } from '@/domain/types';
+
+export interface ServerConfig {
+  baseUrl: string; // e.g. https://vivobook-server.<tailnet>.ts.net
+  token: string | null; // null: signed out (only health, register and login work)
+  /** Called when the server refuses the token: the session expired or was revoked. */
+  onUnauthorized?: () => void;
+}
+
+export interface Account {
+  id: string;
+  username: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: Account;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null, // null: network failure or timeout
+  ) {
+    super(message);
+  }
+}
+
+export interface SyncChange {
+  table: TableName;
+  row: Record<string, unknown>;
+}
+
+export interface PushResponse {
+  accepted: { table: TableName; id: string; server_seq: number }[];
+  rejected: SyncChange[];
+  errors: { table: TableName; id: string | null; detail: string }[];
+}
+
+export interface PullResponse {
+  changes: SyncChange[];
+  cursor: number;
+  has_more: boolean;
+}
+
+export interface CatalogProduct {
+  code: string;
+  name: string;
+  name_pl: string | null;
+  name_uk: string | null;
+  name_en: string | null;
+  brand: string | null;
+  countries: string[];
+  country_rank: number;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  fiber_100g: number | null;
+  nutrition_per: '100g' | '100ml';
+  image_url: string | null;
+  adopted_product_id: string | null;
+}
+
+export interface CatalogSearchResponse {
+  items: CatalogProduct[];
+  source: 'off' | 'cache';
+  off_available: boolean;
+}
+
+export type Fetch = typeof fetch;
+
+const TIMEOUT_MS = 15_000;
+
+export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
+  const base = config.baseUrl.replace(/\/+$/, '');
+
+  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let resp: Response;
+    try {
+      resp = await fetchImpl(`${base}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}),
+          'Content-Type': 'application/json',
+          ...(init.headers ?? {}),
+        },
+      });
+    } catch (e) {
+      throw new ApiError(`Сервер недоступний: ${(e as Error).message}`, null);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!resp.ok) {
+      let detail = resp.statusText;
+      try {
+        const body = await resp.json();
+        detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail ?? body);
+      } catch {
+        // not JSON
+      }
+      if (resp.status === 401 && config.token) config.onUnauthorized?.();
+      throw new ApiError(detail || `HTTP ${resp.status}`, resp.status);
+    }
+    if (resp.status === 204) return undefined as T;
+    return (await resp.json()) as T;
+  }
+
+  return {
+    health: () => request<{ status: string; database: string }>('/health'),
+    register: (username: string, password: string, deviceName?: string) =>
+      request<AuthResponse>('/api/v1/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ username, password, device_name: deviceName }),
+      }),
+    login: (username: string, password: string, deviceName?: string) =>
+      request<AuthResponse>('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password, device_name: deviceName }),
+      }),
+    me: () => request<Account>('/api/v1/auth/me'),
+    logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }),
+    push: (changes: SyncChange[]) =>
+      request<PushResponse>('/api/v1/sync/push', { method: 'POST', body: JSON.stringify({ changes }) }),
+    pull: (since: number, limit = 500) => request<PullResponse>(`/api/v1/sync/pull?since=${since}&limit=${limit}`),
+    catalogSearch: (q: string, limit = 20) =>
+      request<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+    catalogBarcode: (code: string) => request<CatalogProduct>(`/api/v1/catalog/barcode/${encodeURIComponent(code)}`),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
