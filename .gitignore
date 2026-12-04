@@ -34,3 +34,6 @@ android/
 # Backups / dumps
 *.dump
 *.sql.gz
+
+# Server backups (infra/backups on the server)
+infra/backups/

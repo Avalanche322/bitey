@@ -1,0 +1,65 @@
+# Production stack on vivobook-server. Deployed by infra/scripts/deploy.sh.
+# Secrets come from infra/.env (generated on the server, never committed).
+name: calories
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: calories
+      POSTGRES_USER: calories
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in infra/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U calories -d calories"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+
+  api:
+    build: ../server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://calories:${POSTGRES_PASSWORD}@db:5432/calories
+      API_TOKEN: ${API_TOKEN:?set in infra/.env}
+    # Only reachable from the server itself; `tailscale serve` publishes it to the tailnet.
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    # api is healthy only after migrations ran, so the first dump already has the schema.
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: calories
+      PGDATABASE: calories
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: "14"
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./scripts/backup-loop.sh:/backup-loop.sh:ro
+    entrypoint: ["/bin/sh", "/backup-loop.sh"]
+    mem_limit: 256m
+
+volumes:
+  pgdata:
