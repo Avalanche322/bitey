@@ -1,4 +1,5 @@
 /** Small set of shared building blocks, so screens stay short and consistent. */
+import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import {
   Pressable,
@@ -27,14 +28,25 @@ export function Screen({ children, scroll = true, edges }: { children: ReactNode
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={edges ?? ['top']}>
+      <Backdrop />
       {body}
     </SafeAreaView>
   );
 }
 
+/** The screen's gradient background; put it first inside a screen's root view. */
+export function Backdrop() {
+  const t = useTheme();
+  return <LinearGradient colors={t.bgGradient} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />;
+}
+
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
-  return <View style={[styles.card, { backgroundColor: t.card }, style]}>{children}</View>;
+  return (
+    <LinearGradient colors={t.cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, style]}>
+      {children}
+    </LinearGradient>
+  );
 }
 
 export function Title({ children }: { children: ReactNode }) {

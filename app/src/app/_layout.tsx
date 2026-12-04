@@ -27,11 +27,6 @@ export default function RootLayout() {
             <DraftProvider>
               <Stack screenOptions={{ headerBackTitle: 'Назад', headerTintColor: t.accent, contentStyle: { backgroundColor: t.bg } }}>
                 <Stack.Screen name="index" options={{ title: 'Калорії', headerShadowVisible: false }} />
-                <Stack.Screen
-                  name="add"
-                  options={{ presentation: 'formSheet', title: 'Додати', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }}
-                />
-                <Stack.Screen name="review" options={{ title: 'Перевірка запису' }} />
                 <Stack.Screen name="scanner" options={{ presentation: 'fullScreenModal', headerShown: false }} />
                 <Stack.Screen name="product" options={{ title: 'Продукт' }} />
                 <Stack.Screen name="recipe" options={{ title: 'Страва' }} />

@@ -1,4 +1,4 @@
-import { amountInGrams, isPhrase, matchedWords, parsePhrase, stem } from './parse';
+import { amountInGrams, isPhrase, matchedWords, mealFromText, parsePhrase, stem } from './parse';
 
 describe('parsePhrase', () => {
   it('splits items and reads amounts before or after the food', () => {
@@ -90,5 +90,19 @@ describe('amountInGrams', () => {
     expect(amountInGrams({ words: 'молоко', qty: null, unit: null }, '', milk)).toEqual({ grams: 250, guessed: false, portion: 'склянка' });
     expect(amountInGrams({ words: 'банан', qty: null, unit: null }, '', [])).toEqual({ grams: 100, guessed: true });
     expect(amountInGrams({ words: 'банан', qty: 2, unit: null }, '', [])).toEqual({ grams: 200, guessed: true });
+  });
+});
+
+describe('mealFromText', () => {
+  it('takes the meal out of the description', () => {
+    expect(mealFromText('на обід 2 яйця і вівсянка')).toEqual({ meal: 'lunch', rest: '2 яйця і вівсянка' });
+    expect(mealFromText('Сніданок: кава, банан')).toEqual({ meal: 'breakfast', rest: 'кава, банан' });
+    expect(mealFromText('банан на перекус')).toEqual({ meal: 'snack', rest: 'банан' });
+    expect(mealFromText('вечеряла рисом 150 г')).toEqual({ meal: 'dinner', rest: 'рисом 150 г' });
+  });
+
+  it('leaves text without a meal alone', () => {
+    expect(mealFromText('2 яйця')).toEqual({ meal: null, rest: '2 яйця' });
+    expect(mealFromText('обідній суп')).toEqual({ meal: null, rest: 'обідній суп' });
   });
 });

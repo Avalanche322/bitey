@@ -30,7 +30,7 @@ export default function Scanner() {
       if (mine) {
         const food = productFood(mine);
         draft.add(food, await defaultGrams(db, food), 'barcode');
-        router.replace('/review');
+        router.back(); // the add chat on the main screen picks it up
         return;
       }
       if (!api) throw new ApiError('Сервер не налаштований', null);

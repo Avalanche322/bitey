@@ -1,16 +1,14 @@
 /**
  * Header of the main screen: only the logo on the left and ☰ on the right, which opens the
- * side menu. A badge on ☰ marks a sync problem.
+ * side menu and turns into ✕ while it is open. A badge on ☰ marks a sync problem.
  */
 import { Stack } from 'expo-router';
 
-import { useTheme } from '@/ui/theme';
-
+import { Burger } from './burger';
 import { Logo } from './logo';
 import { useSyncProblem } from './menu-state';
 
-export function HeaderMenu({ onOpen }: { onOpen: () => void }) {
-  const t = useTheme();
+export function HeaderMenu({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const problem = useSyncProblem();
   return (
     <>
@@ -21,13 +19,15 @@ export function HeaderMenu({ onOpen }: { onOpen: () => void }) {
         </Stack.Toolbar.View>
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="line.3.horizontal"
-          tintColor={t.accent}
-          accessibilityLabel={problem ? `Меню. ${problem}` : 'Меню'}
-          onPress={onOpen}>
-          {problem ? <Stack.Toolbar.Badge> </Stack.Toolbar.Badge> : null}
-        </Stack.Toolbar.Button>
+        {/* Our own button, not a system one, so ☰ can fold into ✕. */}
+        <Stack.Toolbar.View hidesSharedBackground>
+          <Burger
+            open={open}
+            problem={!!problem}
+            onPress={onToggle}
+            label={open ? 'Закрити меню' : problem ? `Меню. ${problem}` : 'Меню'}
+          />
+        </Stack.Toolbar.View>
       </Stack.Toolbar>
     </>
   );

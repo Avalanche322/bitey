@@ -167,3 +167,24 @@ export function amountInGrams(item: PhraseItem, extraWords: string, portions: re
   if (qty !== null) return times(first, qty) ?? { grams: 100 * qty, guessed: true };
   return times(first, 1) ?? { grams: 100, guessed: true };
 }
+
+const MEAL_WORDS: [RegExp, 'breakfast' | 'lunch' | 'dinner' | 'snack'][] = [
+  [/сніданок|сніданку|сніданком|снідав|снідала/, 'breakfast'],
+  [/обід|обіду|обіді|обідом|обідав|обідала/, 'lunch'],
+  [/вечеря|вечерю|вечері|вечерею|вечеряв|вечеряла/, 'dinner'],
+  [/перекус|перекуси|перекусі|перекусом|перекусив|перекусила/, 'snack'],
+];
+
+/**
+ * Which meal the text names («на обід 2 яйця»), and the text without those words. The meal is
+ * part of the description rather than a separate control; Phase 6's LLM will do the same.
+ */
+export function mealFromText(text: string): { meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null; rest: string } {
+  for (const [re, meal] of MEAL_WORDS) {
+    const whole = new RegExp(`(^|[\\s,;])(?:(?:на|в|у|до)\\s+)?(?:${re.source})(?=$|[\\s,;:.])[:]?`, 'iu');
+    if (whole.test(text)) {
+      return { meal, rest: text.replace(whole, '$1').replace(/\s{2,}/g, ' ').replace(/^[\s,;:]+/, '').trim() };
+    }
+  }
+  return { meal: null, rest: text };
+}

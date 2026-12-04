@@ -23,6 +23,14 @@ const light = {
   protein: '#4F8EF7', // blue
   fat: '#F2BE3C', // yellow
   carbs: '#3FBF7F', // green
+  // The same hues dark enough for text (4.5:1 on white); bars keep the bright ones.
+  proteinText: '#2F6BD0',
+  fatText: '#8F6A00',
+  carbsText: '#1B7F4C',
+  // Screen background, top to bottom: a pink haze fading into a cool lilac.
+  bgGradient: ['#FCE9F1', '#F6F3F5', '#EFEEF8'] as [string, string, string],
+  // Cards: white with a faint warm tint towards the bottom right.
+  cardGradient: ['#FFFFFF', '#FDF4F8'] as [string, string],
 };
 
 const dark: typeof light = {
@@ -42,6 +50,11 @@ const dark: typeof light = {
   protein: '#6EA4FF',
   fat: '#F5CB5C',
   carbs: '#5ED49A',
+  proteinText: '#7FAFFF',
+  fatText: '#F5CB5C',
+  carbsText: '#6ADBA3',
+  bgGradient: ['#2B1622', '#161416', '#13121A'],
+  cardGradient: ['#2A2329', '#1E1B20'],
 };
 
 export type Theme = typeof light;

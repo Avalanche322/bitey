@@ -41,12 +41,24 @@ function Ring({ share, over }: { share: number; over: boolean }) {
   );
 }
 
-function Macro({ label, value, goal, color }: { label: string; value: number; goal: number; color: string }) {
+function Macro({
+  label,
+  value,
+  goal,
+  color,
+  textColor,
+}: {
+  label: string;
+  value: number;
+  goal: number;
+  color: string;
+  textColor: string;
+}) {
   const t = useTheme();
   return (
     <View style={{ flex: 1, gap: 6 }} accessible accessibilityLabel={`${label}: ${Math.round(value)} з ${goal} г`}>
       <Text style={{ color: t.muted, fontSize: 13 }}>{label}</Text>
-      <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>
+      <Text style={{ color: textColor, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
         {Math.round(value)}
         <Text style={{ color: t.muted, fontWeight: '400' }}>{` / ${goal} г`}</Text>
       </Text>
@@ -83,9 +95,9 @@ export function DaySummary({ total, goal }: { total: Totals; goal: DayGoal }) {
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 16 }}>
-        <Macro label="Білки" value={total.protein} goal={goal.protein_g} color={t.protein} />
-        <Macro label="Жири" value={total.fat} goal={goal.fat_g} color={t.fat} />
-        <Macro label="Вуглеводи" value={total.carbs} goal={goal.carbs_g} color={t.carbs} />
+        <Macro label="Білки" value={total.protein} goal={goal.protein_g} color={t.protein} textColor={t.proteinText} />
+        <Macro label="Жири" value={total.fat} goal={goal.fat_g} color={t.fat} textColor={t.fatText} />
+        <Macro label="Вуглеводи" value={total.carbs} goal={goal.carbs_g} color={t.carbs} textColor={t.carbsText} />
       </View>
     </View>
   );

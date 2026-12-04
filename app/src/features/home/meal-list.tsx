@@ -16,7 +16,7 @@ import { useDb } from '@/features/hooks';
 import { choose } from '@/ui/choose';
 import { grams, kcal, MEAL_LABEL } from '@/ui/format';
 import { Icon, type IconName } from '@/ui/icon';
-import { Separator } from '@/ui/kit';
+import { Card, Separator } from '@/ui/kit';
 import { TOUCH, useTheme } from '@/ui/theme';
 
 const MEAL_ICON: Record<Meal, { name: IconName; glyph: string }> = {
@@ -77,13 +77,13 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
   };
 
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
       {MEALS.map((meal) => {
         const list = entries.filter((e) => e.meal === meal);
         const sum = totals(list).kcal;
         const expanded = open === meal;
         return (
-          <View key={meal} style={[styles.card, { backgroundColor: t.card }]}>
+          <Card key={meal} style={styles.card}>
             <Pressable
               onPress={() => toggle(meal)}
               onLongPress={() => mealActions(meal)}
@@ -92,10 +92,11 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
               accessibilityLabel={`${MEAL_LABEL[meal]}, ${kcal(sum)} ккал`}
               accessibilityHint="Показати продукти; довгий дотик — повторити або копіювати"
               style={styles.header}>
-              <View style={[styles.mealIcon, { backgroundColor: t.track }]}>
-                <Icon name={MEAL_ICON[meal].name} glyph={MEAL_ICON[meal].glyph} color={t.muted} size={18} />
+              {/* One tone for all meals: the text colour on a neutral chip with a hairline edge. */}
+              <View style={[styles.mealIcon, { backgroundColor: t.track, borderColor: t.border }]}>
+                <Icon name={MEAL_ICON[meal].name} glyph={MEAL_ICON[meal].glyph} color={t.text} size={17} />
               </View>
-              <Text style={{ flex: 1, color: t.text, fontSize: 17, fontWeight: '600' }}>{MEAL_LABEL[meal]}</Text>
+              <Text style={{ flex: 1, color: t.text, fontSize: 16, fontWeight: '600' }}>{MEAL_LABEL[meal]}</Text>
               <Text style={{ color: list.length ? t.text : t.muted, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
                 {kcal(sum)} ккал
               </Text>
@@ -120,7 +121,7 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
                 </Pressable>
               </View>
             ) : null}
-          </View>
+          </Card>
         );
       })}
     </View>
@@ -128,11 +129,11 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, paddingHorizontal: 14, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  mealIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 0, gap: 0, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingVertical: 12 },
+  mealIcon: { width: 32, height: 32, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   entry: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
-  entryText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 46 },
+  entryText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 42 },
   icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingLeft: 46 },
 });

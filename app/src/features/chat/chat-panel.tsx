@@ -1,0 +1,314 @@
+/**
+ * The add chat above the pinned input: what the user said, what the app understood, and a
+ * button to log it. Opens when the input gets focus; the input itself stays where it is.
+ */
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
+
+import { forGrams } from '@/domain/calc';
+import { choose } from '@/ui/choose';
+import { grams, kcal, MEAL_LABEL, parseNumber } from '@/ui/format';
+import { Icon } from '@/ui/icon';
+import { TOUCH, useTheme } from '@/ui/theme';
+
+import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
+
+function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode }) {
+  const t = useTheme();
+  if (mine) {
+    return (
+      <LinearGradient
+        colors={[t.accent, t.accentEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.bubble, styles.mine]}>
+        {children}
+      </LinearGradient>
+    );
+  }
+  return <View style={[styles.bubble, styles.theirs, { backgroundColor: t.card, borderColor: t.border }]}>{children}</View>;
+}
+
+function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatItem }) {
+  const t = useTheme();
+  if (!i.food) {
+    return (
+      <View style={styles.row}>
+        <Text style={{ flex: 1, color: t.danger, fontSize: 16 }}>{i.item.words}</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>не знайдено</Text>
+      </View>
+    );
+  }
+  const n = forGrams(i.food.per100, i.grams);
+  const amount = i.portion && i.item.qty !== null ? `${grams(i.item.qty)} × ${i.portion} · ` : '';
+  const edit = () => {
+    if (reply.saved) return;
+    choose(i.food!.name, [
+      ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
+      {
+        label: 'Змінити грами',
+        run: () =>
+          Alert.prompt(
+            'Скільки грамів?',
+            i.food!.name,
+            (text) => {
+              const g = parseNumber(text ?? '');
+              if (g && g > 0) chat.setGrams(reply.id, i.key, g);
+            },
+            'plain-text',
+            String(Math.round(i.grams)),
+            'decimal-pad',
+          ),
+      },
+      { label: 'Прибрати', destructive: true, run: () => chat.remove(reply.id, i.key) },
+    ]);
+  };
+  return (
+    <Pressable onPress={edit} disabled={reply.saved} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
+          {i.food.name}
+        </Text>
+        <Text style={{ color: i.guessed ? t.warn : t.muted, fontSize: 13 }}>
+          {`${amount}${grams(i.grams)} г${i.guessed ? ' (приблизно)' : ''}`}
+        </Text>
+      </View>
+      <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{kcal(n.kcal)}</Text>
+    </Pressable>
+  );
+}
+
+function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
+  const t = useTheme();
+  const total = itemsTotal(reply.items);
+  const ready = reply.items.some((i) => i.food);
+  return (
+    <Bubble>
+      <Text style={[styles.cardTitle, { color: t.muted }]}>{`${MEAL_LABEL[reply.meal]} · ${kcal(total.kcal)} ккал`}</Text>
+      {reply.items.map((i, k) => (
+        <View key={i.key}>
+          {k > 0 ? <View style={[styles.sep, { backgroundColor: t.border }]} /> : null}
+          <ItemRow chat={chat} reply={reply} i={i} />
+        </View>
+      ))}
+      <Text style={{ color: t.muted, fontSize: 13 }}>
+        <Text style={{ color: t.proteinText }}>{`Б ${grams(total.protein)}`}</Text>
+        {'  '}
+        <Text style={{ color: t.fatText }}>{`Ж ${grams(total.fat)}`}</Text>
+        {'  '}
+        <Text style={{ color: t.carbsText }}>{`В ${grams(total.carbs)}`}</Text>
+      </Text>
+      {reply.saved ? (
+        <View style={styles.savedRow}>
+          <Icon name="checkmark.circle" glyph="✓" color={t.ok} size={18} />
+          <Text style={{ color: t.ok, fontWeight: '600' }}>Записано</Text>
+        </View>
+      ) : (
+        <Pressable
+          onPress={() => chat.save(reply)}
+          disabled={!ready}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ opacity: !ready ? 0.4 : pressed ? 0.75 : 1 })}>
+          <LinearGradient colors={[t.accent, t.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.confirm}>
+            <Text style={{ color: t.accentText, fontSize: 16, fontWeight: '700' }}>Записати</Text>
+          </LinearGradient>
+        </Pressable>
+      )}
+    </Bubble>
+  );
+}
+
+function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: ItemsMessage | undefined }) {
+  const t = useTheme();
+  const item = reply?.items.find((i) => i.key === m.itemKey);
+  if (m.done || !item || reply?.saved) return null;
+  return (
+    <Bubble>
+      <Text style={[styles.cardTitle, { color: t.muted }]}>{`«${m.query}»`}</Text>
+      {m.loading ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} /> : null}
+      {m.mine.map((food) => (
+        <Pressable
+          key={`${food.kind}/${food.id}`}
+          onPress={() => chat.pick(m.replyId, m.itemKey, food, item.item)}
+          style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+          <Text style={{ flex: 1, color: t.text, fontSize: 16 }} numberOfLines={2}>
+            {food.name}
+          </Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(food.per100.kcal_100g)} ккал/100 г`}</Text>
+        </Pressable>
+      ))}
+      {m.catalog.slice(0, 8).map((p) => (
+        <Pressable
+          key={p.code}
+          onPress={() => chat.openCatalog(m.replyId, m.itemKey, p)}
+          style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
+              {p.name_uk ?? p.name}
+            </Text>
+            {p.brand ? <Text style={{ color: t.muted, fontSize: 13 }}>{p.brand}</Text> : null}
+          </View>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(p.kcal_100g)} ккал/100 ${p.nutrition_per === '100ml' ? 'мл' : 'г'}`}</Text>
+        </Pressable>
+      ))}
+      {!m.loading && !m.mine.length && !m.catalog.length ? <Text style={{ color: t.muted }}>Нічого не знайдено</Text> : null}
+      {m.error ? <Text style={{ color: t.warn, fontSize: 13 }}>{m.error}</Text> : null}
+      <Pressable
+        onPress={() => router.push({ pathname: '/product', params: { name: m.query, add: '1' } })}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
+        <Text style={{ color: t.accent, fontSize: 16, fontWeight: '600' }}>Створити свій продукт</Text>
+      </Pressable>
+    </Bubble>
+  );
+}
+
+function MessageView({ chat, m }: { chat: Chat; m: Message }) {
+  const t = useTheme();
+  if (m.from === 'user') {
+    return (
+      <Bubble mine>
+        <Text style={{ color: t.accentText, fontSize: 16 }}>{m.text}</Text>
+      </Bubble>
+    );
+  }
+  if (m.kind === 'text') {
+    return (
+      <Bubble>
+        <Text style={{ color: t.text, fontSize: 16 }}>{m.text}</Text>
+      </Bubble>
+    );
+  }
+  if (m.kind === 'items') return <ItemsCard chat={chat} reply={m} />;
+  const reply = chat.messages.find((x): x is ItemsMessage => x.id === m.replyId && x.from === 'bot' && x.kind === 'items');
+  return <SearchCard chat={chat} m={m} reply={reply} />;
+}
+
+export function ChatPanel({
+  chat,
+  open,
+  top,
+  bottom,
+  footer,
+  onClose,
+}: {
+  chat: Chat;
+  open: boolean;
+  top: number;
+  bottom: number;
+  /** Height of the input bar that sits inside the panel's bottom edge. */
+  footer: number;
+  onClose: () => void;
+}) {
+  const t = useTheme();
+  const scheme = useColorScheme();
+  const [progress] = useState(() => new Animated.Value(0));
+  const [shown, setShown] = useState(open);
+  const scroll = useRef<ScrollViewInstance>(null);
+  // Pulling the panel down by its top edge (grabber) closes it, like an iOS sheet.
+  const [drag] = useState(() => new Animated.Value(0));
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 120 || g.vy > 0.9) onClose();
+          else Animated.spring(drag, { toValue: 0, damping: 18, stiffness: 260, useNativeDriver: true }).start();
+        },
+        onPanResponderTerminate: () =>
+          Animated.spring(drag, { toValue: 0, damping: 18, stiffness: 260, useNativeDriver: true }).start(),
+      }),
+    [drag, onClose],
+  );
+
+  if (open && !shown) setShown(true);
+  // Opens with a spring, growing up out of the input bar; closes with a quick ease back into it.
+  useEffect(() => {
+    const anim = open
+      ? Animated.spring(progress, { toValue: 1, damping: 20, stiffness: 220, mass: 0.9, useNativeDriver: true })
+      : Animated.timing(progress, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    anim.start(({ finished }) => {
+      if (finished && !open) {
+        setShown(false);
+        drag.setValue(0);
+      }
+    });
+  }, [open, progress, drag]);
+
+  if (!shown) return null;
+  return (
+    <>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }]}
+        pointerEvents={open ? 'auto' : 'none'}>
+        <BlurView intensity={24} tint={scheme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Закрити" />
+      </Animated.View>
+      <Animated.View
+        pointerEvents={open ? 'auto' : 'none'}
+        style={[
+          styles.panel,
+          {
+            top,
+            bottom,
+            transformOrigin: 'bottom',
+            opacity: progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+            transform: [
+              { translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [120, 0] }), drag) },
+              { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) },
+            ],
+          },
+        ]}>
+        <LinearGradient colors={t.cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.panelBg]} />
+        <View style={styles.head} {...pan.panHandlers}>
+          <View style={[styles.grabber, { backgroundColor: t.muted }]} accessibilityLabel="Потягніть униз, щоб закрити" />
+          <Pressable onPress={onClose} accessibilityLabel="Закрити" style={styles.headButton}>
+            <Icon name="xmark" glyph="✕" color={t.muted} size={18} />
+          </Pressable>
+        </View>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={[styles.messages, { paddingBottom: footer + 4 }]}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+          {chat.messages.map((m) => (
+            <MessageView key={m.id} chat={chat} m={m} />
+          ))}
+        </ScrollView>
+      </Animated.View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { position: 'absolute', left: 8, right: 8, borderRadius: 24, overflow: 'hidden' },
+  panelBg: { borderRadius: 24 },
+  head: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 6, paddingTop: 4 },
+  grabber: { position: 'absolute', top: 8, alignSelf: 'center', left: '50%', marginLeft: -20, width: 40, height: 5, borderRadius: 3, opacity: 0.5 },
+  headButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  messages: { padding: 12, paddingTop: 0, gap: 10, flexGrow: 1, justifyContent: 'flex-end' },
+  bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 8, maxWidth: '92%' },
+  mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
+  theirs: { alignSelf: 'flex-start', width: '92%', borderBottomLeftRadius: 6, borderWidth: StyleSheet.hairlineWidth },
+  cardTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingVertical: 6 },
+  sep: { height: StyleSheet.hairlineWidth },
+  confirm: { borderRadius: 14, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  savedRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 },
+});
