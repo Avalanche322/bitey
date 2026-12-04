@@ -43,5 +43,5 @@ cd server && TEST_DATABASE_URL=postgresql+psycopg://user@host/calories_test uv r
 - [x] Фаза 0: документація, ADR, інструменти
 - [x] Фаза 1: ядро сервера — схема БД, CRUD API, токен, Docker, бекапи
 - [x] Фаза 2: каталог Open Food Facts — пошук (PL → UA → ЄС), штрихкод, кеш, adopt
-- [ ] Фаза 3: синхронізація
+- [x] Фаза 3: синхронізація — `/sync/push` (LWW, ідемпотентний) і `/sync/pull` (курсор `server_seq`)
 - [ ] Фаза 4: мобільний застосунок

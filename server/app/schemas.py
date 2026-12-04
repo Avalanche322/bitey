@@ -5,7 +5,14 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    create_model,
+    model_validator,
+)
 
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]
 LogSource = Literal["manual", "barcode", "repeat", "voice"]
@@ -222,3 +229,87 @@ class AdoptResponse(BaseModel):
 class Health(BaseModel):
     status: Literal["ok"]
     database: Literal["ok"]
+
+
+# ---------- sync (docs/adr/0002-offline-first-sync.md) ----------
+
+SyncTable = Literal[
+    "products", "product_aliases", "recipes", "recipe_items", "portions", "log_entries",
+    "goals", "profile",
+]  # fmt: skip
+MAX_PUSH_CHANGES = 500
+
+
+class SyncRow(BaseModel):
+    """Full row state as the client stores it. updated_at is the last-write-wins clock and
+    must carry a timezone; server_seq is accepted (clients echo rows back) but ignored."""
+
+    id: uuid.UUID
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime
+    deleted_at: AwareDatetime | None = None
+    server_seq: int | None = None
+
+
+def _sync_row_schema(fields: type[BaseModel]) -> type[BaseModel]:
+    return create_model(
+        f"{fields.__name__.removesuffix('Fields')}SyncRow", __base__=(fields, SyncRow)
+    )
+
+
+SYNC_ROW_SCHEMAS: dict[str, type[BaseModel]] = {
+    "products": _sync_row_schema(ProductFields),
+    "product_aliases": _sync_row_schema(ProductAliasFields),
+    "recipes": _sync_row_schema(RecipeFields),
+    "recipe_items": _sync_row_schema(RecipeItemFields),
+    "portions": _sync_row_schema(PortionFields),
+    "log_entries": _sync_row_schema(LogEntryFields),
+    "goals": _sync_row_schema(GoalFields),
+    "profile": _sync_row_schema(ProfileFields),
+}
+SYNC_READ_SCHEMAS: dict[str, type[BaseModel]] = {
+    "products": PRODUCT.read,
+    "product_aliases": PRODUCT_ALIAS.read,
+    "recipes": RECIPE.read,
+    "recipe_items": RECIPE_ITEM.read,
+    "portions": PORTION.read,
+    "log_entries": LOG_ENTRY.read,
+    "goals": GOAL.read,
+    "profile": PROFILE.read,
+}
+
+
+class SyncChange(BaseModel):
+    """One row of one table. The row is validated per table by the sync service, so a bad
+    row is reported in `errors` instead of failing the whole batch."""
+
+    table: SyncTable
+    row: dict[str, Any]
+
+
+class PushRequest(BaseModel):
+    changes: list[SyncChange] = Field(max_length=MAX_PUSH_CHANGES)
+
+
+class PushAccepted(BaseModel):
+    table: SyncTable
+    id: uuid.UUID
+    server_seq: int
+
+
+class PushError(BaseModel):
+    table: SyncTable
+    id: str | None
+    detail: str
+
+
+class PushResponse(BaseModel):
+    accepted: list[PushAccepted]
+    rejected: list[SyncChange]  # stale: the server has a newer version, returned here
+    errors: list[PushError]
+
+
+class PullResponse(BaseModel):
+    changes: list[SyncChange]
+    cursor: int
+    has_more: bool
