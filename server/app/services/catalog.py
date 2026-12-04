@@ -1,0 +1,204 @@
+"""Catalog: Open Food Facts behind a Postgres cache (docs/adr/0004-open-food-facts-api.md)."""
+
+import uuid
+from collections.abc import Iterable, Sequence
+from datetime import timedelta
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db.base import utcnow
+from app.models import CatalogProduct, CatalogQuery, Portion, Product, ProductAlias
+from app.off.client import OffClient, OffUnavailable, to_search_words
+from app.off.mapper import to_catalog_row
+from app.schemas import AdoptRequest
+
+MIN_QUERY_LENGTH = 2
+SIMILARITY_THRESHOLD = 0.3
+_UPSERT_COLUMNS = (
+    "name", "name_pl", "name_uk", "name_en", "brand", "countries", "country_rank", "kcal_100g",
+    "protein_100g", "fat_100g", "carbs_100g", "fiber_100g", "nutrition_per", "image_url",
+    "fetched_at",
+)  # fmt: skip
+
+
+def normalize_query(text: str) -> str:
+    return to_search_words(text).lower()
+
+
+def _upsert(session: Session, rows: Sequence[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    now = utcnow()
+    values = [{**row, "fetched_at": now} for row in rows]
+    stmt = insert(CatalogProduct).values(values)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[CatalogProduct.code],
+        set_={col: getattr(stmt.excluded, col) for col in _UPSERT_COLUMNS},
+    )
+    session.execute(stmt)
+
+
+def _map_unique(raw_items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows: dict[str, dict[str, Any]] = {}
+    for raw in raw_items:
+        row = to_catalog_row(raw)
+        if row is not None and row["code"] not in rows:
+            rows[row["code"]] = row
+    return list(rows.values())
+
+
+def _adopted_ids(session: Session, codes: Sequence[str]) -> dict[str, uuid.UUID]:
+    if not codes:
+        return {}
+    stmt = select(Product.off_code, Product.id).where(
+        Product.off_code.in_(codes), Product.deleted_at.is_(None)
+    )
+    return {code: pid for code, pid in session.execute(stmt).all() if code is not None}
+
+
+def _as_dict(product: CatalogProduct) -> dict[str, Any]:
+    return {c.key: getattr(product, c.key) for c in CatalogProduct.__table__.columns}
+
+
+def _with_adopted(session: Session, products: Sequence[CatalogProduct]) -> list[dict[str, Any]]:
+    adopted = _adopted_ids(session, [p.code for p in products])
+    return [{**_as_dict(p), "adopted_product_id": adopted.get(p.code)} for p in products]
+
+
+def _mentions(product: CatalogProduct, query: str) -> bool:
+    text = " ".join(
+        filter(None, (product.name, product.name_pl, product.name_uk, product.brand))
+    ).lower()
+    return all(word in text for word in query.split())
+
+
+def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProduct]:
+    pattern = f"%{query}%"
+    names = (CatalogProduct.name, CatalogProduct.name_pl, CatalogProduct.name_uk,
+             CatalogProduct.brand)  # fmt: skip
+    similarity = func.greatest(
+        *(func.similarity(func.lower(func.coalesce(col, "")), query) for col in names)
+    )
+    stmt = (
+        select(CatalogProduct)
+        .where(
+            or_(
+                *(func.lower(col).like(pattern) for col in names),
+                similarity > SIMILARITY_THRESHOLD,
+            )
+        )
+        .order_by(CatalogProduct.country_rank, similarity.desc(), CatalogProduct.name)
+        .limit(limit)
+    )
+    return list(session.scalars(stmt))
+
+
+def search(session: Session, off: OffClient, text: str, limit: int) -> dict[str, Any]:
+    query = normalize_query(text)
+    if len(query) < MIN_QUERY_LENGTH:
+        return {"items": [], "source": "cache", "off_available": True}
+
+    ttl = timedelta(hours=get_settings().catalog_query_ttl_hours)
+    remembered = session.get(CatalogQuery, query)
+    if remembered is not None and remembered.fetched_at > utcnow() - ttl:
+        items = _search_cache(session, query, limit)
+        return {"items": _with_adopted(session, items), "source": "cache", "off_available": True}
+
+    try:
+        hits = off.search(query)
+    except OffUnavailable:
+        items = _search_cache(session, query, limit)
+        return {"items": _with_adopted(session, items), "source": "cache", "off_available": False}
+
+    rows = _map_unique(hits)
+    _upsert(session, rows)
+    session.merge(CatalogQuery(query=query, result_count=len(rows), fetched_at=utcnow()))
+    session.commit()
+
+    # Country group first (Poland, Ukraine, EU, rest); inside it, products whose name or brand
+    # contains every query word, then OFF's own relevance order.
+    order = {row["code"]: i for i, row in enumerate(rows)}
+    stored = session.scalars(select(CatalogProduct).where(CatalogProduct.code.in_(order))).all()
+    ranked = sorted(stored, key=lambda p: (p.country_rank, not _mentions(p, query), order[p.code]))[
+        :limit
+    ]
+    return {"items": _with_adopted(session, ranked), "source": "off", "off_available": True}
+
+
+def by_barcode(session: Session, off: OffClient, code: str) -> dict[str, Any]:
+    cached = session.get(CatalogProduct, code)
+    ttl = timedelta(days=get_settings().catalog_product_ttl_days)
+    if cached is not None and cached.fetched_at > utcnow() - ttl:
+        return _with_adopted(session, [cached])[0]
+
+    try:
+        raw = off.product(code)
+    except OffUnavailable as exc:
+        if cached is not None:  # stale is better than nothing
+            return _with_adopted(session, [cached])[0]
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Open Food Facts is unavailable, try later"
+        ) from exc
+
+    row = to_catalog_row(raw) if raw is not None else None
+    if row is None:
+        if cached is not None:
+            return _with_adopted(session, [cached])[0]
+        detail = (
+            "Barcode not found in Open Food Facts"
+            if raw is None
+            else "Product has no energy value in Open Food Facts"
+        )
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail)
+
+    _upsert(session, [row])
+    session.commit()
+    product = session.get(CatalogProduct, code, populate_existing=True)
+    assert product is not None
+    return _with_adopted(session, [product])[0]
+
+
+def adopt(session: Session, code: str, request: AdoptRequest) -> dict[str, Any]:
+    catalog = session.get(CatalogProduct, code)
+    if catalog is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "Unknown catalog product: search or scan it first"
+        )
+    existing = _adopted_ids(session, [code]).get(code)
+    if existing is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {"message": "Already in my products", "product_id": str(existing)},
+        )
+    if request.id is not None and session.get(Product, request.id) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Item with this id exists")
+
+    product = Product(
+        id=request.id or uuid.uuid4(),
+        name=request.name or catalog.name_uk or catalog.name,
+        original_name=catalog.name,
+        kcal_100g=catalog.kcal_100g,
+        protein_100g=catalog.protein_100g,
+        fat_100g=catalog.fat_100g,
+        carbs_100g=catalog.carbs_100g,
+        fiber_100g=catalog.fiber_100g,
+        source="off",
+        barcode=code,
+        off_code=code,
+        is_favorite=request.is_favorite,
+    )
+    session.add(product)
+
+    unique_aliases = dict.fromkeys(a.strip() for a in request.aliases if a.strip())
+    aliases = [ProductAlias(product_id=product.id, alias=a) for a in unique_aliases]
+    portions = [
+        Portion(product_id=product.id, name=p.name, grams=p.grams) for p in request.portions
+    ]
+    session.add_all([*aliases, *portions])
+    session.commit()
+    return {"product": product, "aliases": aliases, "portions": portions}

@@ -1,0 +1,87 @@
+{
+ "count": 5,
+ "page": 1,
+ "page_size": 40,
+ "hits": [
+  {
+   "code": "4820217631783",
+   "product_name": "Молоко 2,5%",
+   "product_name_en": "Молоко 2,5%",
+   "brands": [
+    "xx:Своя Лінія"
+   ],
+   "countries": [
+    "en:ukraine"
+   ],
+   "nutriments": {
+    "energy-kcal_100g": 53.0,
+    "energy-kj_100g": 220.0,
+    "fat_100g": 2.5,
+    "carbohydrates_100g": 4.7,
+    "proteins_100g": 2.8
+   },
+   "nutrition_data_per": "100g"
+  },
+  {
+   "code": "4000000000001",
+   "product_name": "Milch 1,5%",
+   "brands": [
+    "xx:Testmolkerei"
+   ],
+   "countries": [
+    "en:germany"
+   ],
+   "nutrition_data_per": "100ml",
+   "nutriments": {
+    "energy-kj_100g": 197,
+    "proteins_100g": 3.4,
+    "fat_100g": 1.5,
+    "carbohydrates_100g": 4.8
+   }
+  },
+  {
+   "code": "5900120010727",
+   "product_name": "Mleko",
+   "brands": [
+    "xx:Łowicz"
+   ],
+   "countries": [
+    "en:poland"
+   ],
+   "nutriments": {
+    "energy-kcal_100g": 44.0,
+    "energy-kj_100g": 186.4,
+    "fat_100g": 1.5,
+    "carbohydrates_100g": 4.7,
+    "proteins_100g": 3.0
+   },
+   "nutrition_data_per": "100g"
+  },
+  {
+   "code": "5900000000002",
+   "product_name": "Bez wartości",
+   "countries": [
+    "en:poland"
+   ],
+   "nutriments": {}
+  },
+  {
+   "code": "5900512901954",
+   "product_name": "Mleko",
+   "brands": [
+    "xx:A2"
+   ],
+   "countries": [
+    "en:poland"
+   ],
+   "nutriments": {
+    "energy-kcal_100g": 67.0,
+    "energy-kj_100g": 278.3,
+    "fat_100g": 3.8,
+    "carbohydrates_100g": 4.7,
+    "proteins_100g": 3.4
+   },
+   "nutrition_data_per": "100g"
+  }
+ ]
+}

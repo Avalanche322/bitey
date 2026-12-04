@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select, text
 
 from app import models, schemas
+from app.api import catalog
 from app.api.crud import crud_router
 from app.api.deps import SessionDep, require_token
 
@@ -47,3 +48,5 @@ def log_entries_for_day(day: date, session: SessionDep) -> Any:
 
 for _model, _schemas, _prefix, _tag in _RESOURCES:
     api_router.include_router(crud_router(_model, _schemas, _prefix, _tag))
+
+api_router.include_router(catalog.router)

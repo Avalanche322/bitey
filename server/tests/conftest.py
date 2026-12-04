@@ -3,12 +3,15 @@
 Set TEST_DATABASE_URL to a disposable database; it is wiped and migrated at session start.
 """
 
+import json
 import os
 import secrets
 from collections.abc import Iterator
 
 import pytest
+import respx
 from alembic.config import Config
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
@@ -22,9 +25,11 @@ TOKEN = secrets.token_hex(32)
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["API_TOKEN"] = TOKEN
 
-from app.db.session import get_engine  # noqa: E402  (env must be set first)
+from app.config import get_settings  # noqa: E402  (env must be set first)
+from app.db.session import get_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.models import SYNC_MODELS  # noqa: E402
+from app.models import SYNC_MODELS, CatalogProduct, CatalogQuery  # noqa: E402
+from app.off.client import OffClient, get_off_client  # noqa: E402
 
 SERVER_DIR = os.path.dirname(os.path.dirname(__file__))
 
@@ -43,21 +48,41 @@ def _migrated_database() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
     yield
-    tables = ", ".join(m.__tablename__ for m in SYNC_MODELS)  # type: ignore[attr-defined]
+    names = [m.__tablename__ for m in SYNC_MODELS]  # type: ignore[attr-defined]
+    names += [CatalogProduct.__tablename__, CatalogQuery.__tablename__]
     with get_engine().begin() as conn:
-        conn.execute(text(f"TRUNCATE {tables}"))
+        conn.execute(text(f"TRUNCATE {', '.join(names)}"))
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    with TestClient(create_app(), headers={"Authorization": f"Bearer {TOKEN}"}) as c:
+def app() -> FastAPI:
+    return create_app()
+
+
+@pytest.fixture
+def off(app: FastAPI) -> Iterator[respx.MockRouter]:
+    """Fresh OFF client (own rate-limit buckets) whose HTTP calls hit respx mocks only."""
+    with respx.mock(assert_all_called=False) as mock:
+        client = OffClient(get_settings())
+        app.dependency_overrides[get_off_client] = lambda: client
+        yield mock
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         yield c
 
 
 @pytest.fixture
-def anon_client() -> Iterator[TestClient]:
-    with TestClient(create_app()) as c:
+def anon_client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app) as c:
         yield c
+
+
+def load_fixture(name: str) -> dict:
+    with open(os.path.join(os.path.dirname(__file__), "fixtures", name), encoding="utf-8") as f:
+        return json.load(f)
 
 
 @pytest.fixture

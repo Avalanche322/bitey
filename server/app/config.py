@@ -18,6 +18,19 @@ class Settings(BaseSettings):
         description="Bearer token the mobile app must send. Generate with `openssl rand -hex 32`.",
     )
 
+    # Open Food Facts (docs/adr/0004-open-food-facts-api.md)
+    off_search_url: str = "https://search.openfoodfacts.org/search"
+    off_product_url: str = "https://world.openfoodfacts.org/api/v2/product"
+    off_user_agent: str = "TrakingCalories/0.1 (personal, self-hosted)"
+    off_timeout_s: float = 10.0
+    # Our own ceilings, below OFF's published limits (search ~10/min, product reads 100/min).
+    off_search_per_minute: int = 10
+    off_product_per_minute: int = 60
+    # A phrase already sent to OFF is answered from cache for this long.
+    catalog_query_ttl_hours: int = 24 * 7
+    # A cached barcode lookup is refreshed from OFF after this long.
+    catalog_product_ttl_days: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:
