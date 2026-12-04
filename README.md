@@ -41,7 +41,7 @@ cd server && TEST_DATABASE_URL=postgresql+psycopg://user@host/calories_test uv r
 
 ## Застосунок
 
-Розробка йде в **Expo Go**: на iPhone (Mac і iPhone в одній Wi-Fi мережі, на iPhone потрібні Expo Go і Tailscale) або в iOS-симуляторі Xcode (`npx expo start --ios`).
+Розробка йде в **Expo Go**: на iPhone (Mac і iPhone в одній Wi-Fi мережі, на iPhone потрібні Expo Go і Tailscale) або в iOS-симуляторі Xcode (`npx expo start --ios`). Для щоденного користування застосунок встановлюється на iPhone як звичайний (див. нижче).
 
 Адреса сервера вшивається в збірку: скопіюйте `app/.env.example` у `app/.env` і вкажіть `EXPO_PUBLIC_SERVER_URL`. Секретів у застосунку немає: вхід за логіном і паролем, токен сесії лежить у Keychain ([ADR 0007](docs/adr/0007-accounts-and-auth.md)).
 
@@ -56,6 +56,44 @@ npx expo lint
 Для розробки проти локального сервера: `app/.env.local` з `EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001` (симулятор бачить localhost Mac), а для веб-перегляду ще й `CORS_ORIGINS='["http://localhost:8082"]'` у сервера. Після зміни адреси запускайте `npx expo start --clear`.
 
 Веб-версія (`npx expo start --web`) — тільки для швидкої перевірки екранів на Mac: камери й Keychain там немає, а до сервера браузер не достукається (CORS).
+
+### Встановлення на iPhone (Xcode, безкоштовний Apple ID)
+
+Release-збірка містить увесь JS усередині, тож працює без Mac і без Expo Go. Потрібні Xcode і CocoaPods (`brew install cocoapods`). Нативна папка `app/ios/` генерується з `app.json` (`npx expo prebuild`) і не комітиться.
+
+Один раз:
+1. Xcode → Settings → Accounts → «+» → Apple ID (безкоштовний акаунт дає «Personal Team»).
+2. На iPhone: Налаштування → Конфіденційність і безпека → **Режим розробника** → увімкнути (телефон перезавантажиться).
+3. Підключити iPhone кабелем до Mac і натиснути «Довіряти».
+
+Збірка й встановлення:
+
+```bash
+cd app
+npx expo prebuild --platform ios          # після зміни app.json або нативних пакетів
+npx expo run:ios --configuration Release --device   # вибрати свій iPhone у списку
+```
+
+Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode відкривати не треба. Інший Apple ID: один раз вибрати Team в `ios/Kalorii.xcworkspace` → Signing & Capabilities і замінити `appleTeamId`.
+
+Після першого встановлення: на iPhone Налаштування → Загальні → VPN і керування пристроєм → довіряти своєму Apple ID.
+
+Якщо щось пішло не так:
+- **Вікно «codesign wants to access key» з'являється знову й знову.** Один раз виконати в Терміналі й ввести пароль сховища ключів:
+  `security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db`
+- **«You already have a current Development certificate», а підпису немає.** Ключ сертифіката загубився: Xcode → Settings → Accounts → Manage Certificates → правий клік по сірому сертифікату → Revoke, потім «+» → Apple Development.
+- **Встановлення падає з `ApplicationVerificationFailed` («No code signature found»).** У кеші лишились модулі з невдалої збірки: видалити `~/Library/Developer/Xcode/DerivedData/Kalorii-*` і зібрати знову.
+
+- З безкоштовним Apple ID підпис діє **7 днів**: після цього застосунок перестає відкриватися, і його треба перевстановити тією самою командою. Дані на телефоні при перевстановленні зберігаються, а все записане й так є на сервері.
+- На iPhone має бути увімкнений Tailscale, інакше застосунок працює офлайн і синхронізується пізніше.
+- Без перевстановлень раз на тиждень — Apple Developer Program ($99/рік) і TestFlight через EAS.
+
+### Бекапи й відновлення
+
+- Сервіс `backup` щодня робить `pg_dump` у `~/traking-calories/infra/backups/` і тримає 14 днів.
+- Перевірка, що бекап відновлюється (продакшн не змінює): `./scripts/restore-check.sh` — відновлює останній дамп у тимчасовий контейнер і порівнює кількість рядків з живою базою.
+- Відновлення продакшену: `./scripts/restore.sh backups/<file>` — замінює всі дані, просить ввести `restore`. API на час відновлення зупиняється.
+- Бекапи лежать на тому самому ноутбуці, що й база. Від поломки диска вони не рятують: час від часу копіюйте свіжий дамп на Mac (`scp vivobook-server:traking-calories/infra/backups/<file> .`).
 
 ## Стан
 
