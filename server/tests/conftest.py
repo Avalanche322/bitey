@@ -23,19 +23,15 @@ if not TEST_DATABASE_URL:
 
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
-from app.config import get_settings  # noqa: E402
-from app.db.session import get_engine  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
+from app.core.session import get_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.models import (  # noqa: E402
-    SYNC_MODELS,
-    AiRequest,
-    AuthSession,
-    CatalogProduct,
-    CatalogQuery,
-    User,
-)
-from app.off.client import OffClient, get_off_client  # noqa: E402
-from app.services.auth import AttemptLimiter, get_attempt_limiter  # noqa: E402
+from app.modules.ai.models import AiRequest  # noqa: E402
+from app.modules.auth.models import AuthSession, User  # noqa: E402
+from app.modules.auth.service import AttemptLimiter, get_attempt_limiter  # noqa: E402
+from app.modules.catalog.models import CatalogProduct, CatalogQuery  # noqa: E402
+from app.modules.catalog.off.client import OffClient, get_off_client  # noqa: E402
+from app.modules.sync.registry import SYNC_MODELS  # noqa: E402
 
 PASSWORD = "correct horse battery"
 _usernames = (f"user{i}" for i in itertools.count())

@@ -19,7 +19,7 @@
 
 ### Уточнення після реалізації (Фаза 3)
 
-Код: `server/app/services/sync.py`, `server/app/api/sync.py`, тести `server/tests/test_sync.py`.
+Код: `server/app/modules/sync/` (`service.py`, `router.py`, `registry.py`), тести `server/tests/sync/`.
 
 - **Push** (`POST /api/v1/sync/push`, до 500 рядків): тіло `{changes: [{table, row}]}`, де `row` — повний стан рядка з `id` і `updated_at` (обов'язково з часовою зоною). Відповідь має три списки:
   - `accepted` — `{table, id, server_seq}`. Сюди ж потрапляє повторна відправка з тим самим `updated_at`: сервер нічого не пише й повертає той самий `server_seq`.

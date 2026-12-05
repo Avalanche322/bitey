@@ -12,10 +12,11 @@ import sys
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.session import get_engine
-from app.models import AiRequest, AuthSession, User
-from app.schemas import PASSWORD_MIN_LENGTH as MIN_PASSWORD
-from app.services import auth
+from app.core.session import get_engine
+from app.modules.ai.models import AiRequest
+from app.modules.auth import service as auth
+from app.modules.auth.models import AuthSession, User
+from app.modules.auth.schemas import PASSWORD_MIN_LENGTH as MIN_PASSWORD
 
 
 def _reset_password(username: str) -> int:

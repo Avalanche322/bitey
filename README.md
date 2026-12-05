@@ -29,7 +29,7 @@
 docker compose ps                      # стан сервісів
 docker compose logs -f api             # логи API
 docker compose logs -f ollama whisper  # логи моделей
-docker compose exec api python -m app.ai.bench  # бенчмарк розбору фраз моделлю (~10 хв)
+docker compose exec -T api python - < ../server/tools/bench.py  # бенчмарк розбору фраз (~10 хв)
 docker compose exec api python -m app.cli ai-log <логін>  # що казали моделям і що вони відповіли (30 днів)
 ./scripts/restore-check.sh             # пробне відновлення останнього бекапу в тимчасовий контейнер
 ./scripts/restore.sh backups/<file>    # відновлення продакшену з бекапу (замінює всі дані!)

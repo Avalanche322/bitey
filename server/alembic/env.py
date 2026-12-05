@@ -4,7 +4,12 @@ from logging.config import fileConfig
 from sqlalchemy import create_engine
 
 from alembic import context
-from app.models import Base  # noqa: F401  (registers all tables on Base.metadata)
+from app.core.db import Base
+from app.modules.ai import models as _ai_models  # noqa: F401  (each import registers its
+from app.modules.auth import models as _auth_models  # noqa: F401  tables on Base.metadata)
+from app.modules.catalog import models as _catalog_models  # noqa: F401
+from app.modules.foods import models as _foods_models  # noqa: F401
+from app.modules.log import models as _log_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
@@ -14,7 +19,8 @@ target_metadata = Base.metadata
 
 
 def _include_object(obj, name, type_, reflected, compare_to) -> bool:
-    # Trigram expression indexes are managed by hand in migrations (see app/models.py).
+    # Trigram expression indexes are managed by hand in migrations
+    # (see app/modules/catalog/models.py).
     return not (type_ == "index" and name is not None and name.endswith("_trgm"))
 
 

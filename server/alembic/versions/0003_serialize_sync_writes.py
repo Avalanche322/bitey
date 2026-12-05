@@ -8,7 +8,7 @@ Pull returns rows with server_seq > cursor. A sequence value is taken at write t
 becomes visible only at commit, so two overlapping transactions could commit out of order and
 a client cursor could skip a row forever. The trigger now takes a transaction-level advisory
 lock before taking the next sequence value: writers are serialized (seq order == commit
-order) and /sync/pull waits on the same lock in shared mode (app/services/sync.py).
+order) and /sync/pull waits on the same lock in shared mode (app/modules/sync/service.py).
 """
 
 from collections.abc import Sequence
@@ -20,7 +20,7 @@ down_revision: str | None = "0002"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-SYNC_LOCK_KEY = 727001  # keep in sync with app/services/sync.py
+SYNC_LOCK_KEY = 727001  # keep in sync with app/modules/sync/service.py
 
 
 def upgrade() -> None:

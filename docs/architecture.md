@@ -34,7 +34,7 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 Для одного користувача цього з запасом досить, тому **дамп у v1 не робимо**. Схема така:
 - телефон не звертається до OFF напряму, тільки до свого сервера: `GET /catalog/search`, `GET /catalog/barcode/{code}`;
 - сервер проксіює запит в OFF і **кешує** кожен отриманий продукт у `catalog_products` (Postgres). Повторні пошуки спершу йдуть у кеш через `pg_trgm`, і лише потім в OFF;
-- пошук за назвою показує лише товари, що продаються в Польщі, і віддає назви польською, українською та англійською (`product_name_pl/uk/en`). Пошук за штрихкодом працює глобально;
+- пошук за назвою йде по всій світовій базі (без фільтра за країною) і віддає назви польською, українською та англійською (`product_name_pl/uk/en`). Пошук за штрихкодом працює глобально;
 - debounce 500 мс у полі пошуку, а при 503 сервер чекає й повертає те, що вже є в кеші;
 - до OFF ідуть тільки пошукові запити й штрихкоди, без персональних даних.
 
@@ -100,11 +100,11 @@ flowchart TB
   end
 
   subgraph Srv["server/app"]
-    Routers["api/<br/>crud · sync · catalog · health"]
-    Services["services/<br/>sync_service · catalog_service"]
-    OffClient["off/<br/>client · rate limiter · mapper"]
-    Models["models/ + db/<br/>SQLAlchemy 2 · Alembic"]
-    Voice["ai/<br/>llm (Ollama) · stt (Whisper)"]
+    Routers["modules/*/router<br/>auth · foods · log · sync · catalog · ai"]
+    Services["modules/*/service<br/>auth · sync · catalog"]
+    OffClient["modules/catalog/off/<br/>client · mapper · translit"]
+    Models["modules/*/models + core/<br/>SQLAlchemy 2 · Alembic"]
+    Voice["modules/ai/<br/>llm (Ollama) · stt (Whisper)"]
     Routers --> Services
     Services --> Models
     Services --> OffClient
@@ -329,7 +329,9 @@ traking-calories/
 ├─ docs/adr/                    ADR: стек, синхронізація, розрахунок у TS, OFF через API
 ├─ infra/docker-compose.yml     api, postgres, backup
 ├─ infra/scripts/               deploy.sh (rsync + compose up), backup/restore
-├─ server/                      FastAPI: app/{api,db,models,services,off}, alembic/, tests/
+├─ server/                      FastAPI: app/core (config, db, спільне для синхр. таблиць),
+│                               app/modules/{auth,foods,log,sync,catalog,ai}, alembic/,
+│                               tests/<модуль>/, tools/ (бенчмарк, не в образі)
 ├─ app/                         Expo (TypeScript, expo-router)
 │  └─ src/{domain,db,sync,api,features,ui}
 └─ openapi.json → app/src/api/schema.d.ts (openapi-typescript)
