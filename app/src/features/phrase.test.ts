@@ -1,9 +1,10 @@
 /** @jest-environment node */
 import type { Db } from '@/db/db';
-import { save } from '@/db/repo';
+import { list, save } from '@/db/repo';
 import { openTestDb } from '@/db/testing';
 
 import { fromServer, resolveItems, resolvePhrase } from './phrase';
+import { adoptCatalog } from './save-food';
 
 let db: Db & { close(): void };
 beforeEach(async () => {
@@ -63,9 +64,12 @@ describe('fromServer (LLM items)', () => {
         { food: '  ', qty: 1, unit: 'g', portion: null },
       ]),
     ).toEqual([
-      { words: 'склянка молоко', qty: 1, unit: null },
-      { words: 'кава', qty: null, unit: null },
-      { words: 'яйце', qty: 2, unit: 'pcs' },
+      { words: 'склянка молоко', qty: 1, unit: null, each: null },
+      { words: 'кава', qty: null, unit: null, each: null },
+      { words: 'яйце', qty: 2, unit: 'pcs', each: null },
+    ]);
+    expect(fromServer([{ food: 'тост', qty: 3, unit: 'pcs', portion: null, grams_each: 30 }])).toEqual([
+      { words: 'тост', qty: 3, unit: 'pcs', each: 30 },
     ]);
   });
 
@@ -83,5 +87,23 @@ describe('fromServer (LLM items)', () => {
     );
     expect(m).toMatchObject({ food: { id: milk.id }, grams: 250, portion: 'склянка' });
     expect(o).toMatchObject({ food: { id: oats.id }, grams: 150, guessed: false });
+  });
+});
+
+describe('adoptCatalog (Open Food Facts guess logged from the chat)', () => {
+  const buldak = {
+    code: '8801073113428', name: 'Buldak Hot Chicken Flavor Ramen', name_pl: null, name_uk: null, name_en: null,
+    brand: 'Samyang', countries: ['pl'], country_rank: 0, kcal_100g: 377, protein_100g: 8.3, fat_100g: 11,
+    carbs_100g: 61, fiber_100g: null, nutrition_per: '100g' as const, image_url: null, adopted_product_id: null,
+  };
+
+  it('saves it as my product with the words I said as an alias, once', async () => {
+    const food = await adoptCatalog(db, buldak, 'p1', 'бульдак');
+    expect(food).toMatchObject({ id: 'p1', name: 'Buldak Hot Chicken Flavor Ramen', per100: { kcal_100g: 377 } });
+    expect(await list(db, 'product_aliases', {})).toMatchObject([{ product_id: 'p1', alias: 'бульдак' }]);
+    expect((await resolvePhrase(db, 'бульдак'))[0].food?.id).toBe('p1');
+
+    expect((await adoptCatalog(db, buldak, 'p2', 'бульдак')).id).toBe('p1');
+    expect(await list(db, 'products', {})).toHaveLength(1);
   });
 });

@@ -80,6 +80,8 @@ export interface ParsedItem {
   qty: number | null;
   unit: 'g' | 'kg' | 'ml' | 'l' | 'pcs' | 'portion' | null;
   portion: string | null;
+  /** The model's estimate of one piece or portion in grams; absent from older servers. */
+  grams_each?: number | null;
 }
 
 export type Fetch = typeof fetch;

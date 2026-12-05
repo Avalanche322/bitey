@@ -90,9 +90,10 @@ export function fromServer(items: readonly ParsedItem[]): PhraseItem[] {
       const food = i.food.trim().toLocaleLowerCase('uk');
       const portion = i.portion?.trim().toLocaleLowerCase('uk') || null;
       const qty = i.qty !== null && i.qty > 0 ? i.qty : null;
-      if (portion) return { words: `${portion} ${food}`, qty, unit: null };
+      const each = i.grams_each != null && i.grams_each > 0 ? i.grams_each : null;
+      if (portion) return { words: `${portion} ${food}`, qty, unit: null, each };
       // A unit without a number says nothing about the amount («кава», unit g, qty null).
-      return { words: food, qty, unit: qty === null ? null : i.unit };
+      return { words: food, qty, unit: qty === null ? null : i.unit, each };
     })
     .filter((i) => i.words);
 }

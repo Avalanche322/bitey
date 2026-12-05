@@ -1,8 +1,9 @@
 /** Saving a product or recipe together with its aliases / items / portions. */
+import type { CatalogProduct } from '@/api/client';
 import type { Db } from '@/db/db';
 import { newId } from '@/db/ids';
-import { aliasesFor, portionsFor, recipeItems } from '@/db/queries';
-import { saveAll, softDelete, type Write } from '@/db/repo';
+import { aliasesFor, portionsFor, productFood, recipeItems, type Food } from '@/db/queries';
+import { getById, list, saveAll, softDelete, type Write } from '@/db/repo';
 import type { Per100, Product } from '@/domain/types';
 import { parseNumber } from '@/ui/format';
 
@@ -53,6 +54,37 @@ export async function saveProduct(
   if (removedAliases.length) await softDelete(db, 'product_aliases', removedAliases);
   if (p.removed.length) await softDelete(db, 'portions', p.removed);
   return productId;
+}
+
+/** An Open Food Facts product as one of mine, the way its card would save it. */
+export function catalogProductData(c: CatalogProduct): ProductData {
+  return {
+    name: c.name_uk ?? c.name,
+    original_name: [c.name, c.brand].filter(Boolean).join(' · '),
+    kcal_100g: c.kcal_100g,
+    protein_100g: c.protein_100g,
+    fat_100g: c.fat_100g,
+    carbs_100g: c.carbs_100g,
+    fiber_100g: c.fiber_100g,
+    source: 'off',
+    barcode: c.code,
+    off_code: c.code,
+    is_favorite: false,
+  };
+}
+
+/**
+ * Makes an Open Food Facts product one of mine (or finds the one I already have) under the id
+ * the chat gave it. The words I used for it become an alias, so next time it is found offline.
+ */
+export async function adoptCatalog(db: Db, c: CatalogProduct, id: string, said: string): Promise<Food> {
+  const [existing] = await list(db, 'products', { where: 'off_code = ?', params: [c.code] });
+  if (existing) return productFood(existing);
+  const data = catalogProductData(c);
+  const alias = said.trim().toLocaleLowerCase('uk');
+  const aliases = alias && alias !== data.name.toLocaleLowerCase('uk') ? [alias] : [];
+  await saveProduct(db, id, data, aliases, []);
+  return productFood((await getById(db, 'products', id))!);
 }
 
 export interface RecipeItemForm {

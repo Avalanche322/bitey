@@ -13,7 +13,7 @@ from functools import lru_cache
 from typing import Any, Literal
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.ai import AiUnavailable
 from app.config import Settings, get_settings
@@ -21,6 +21,7 @@ from app.config import Settings, get_settings
 log = logging.getLogger(__name__)
 
 Unit = Literal["g", "kg", "ml", "l", "pcs", "portion"]
+MAX_GRAMS_EACH = 2000
 
 
 class ParsedItem(BaseModel):
@@ -28,6 +29,17 @@ class ParsedItem(BaseModel):
     qty: float | None = Field(default=None, gt=0, le=100_000)
     unit: Unit | None = None
     portion: str | None = Field(default=None, max_length=50)
+    # The model's guess of one piece or portion in grams («тост» → 30). The app uses it only
+    # when I have no portion of my own for the product.
+    grams_each: float | None = None
+
+    @field_validator("grams_each", mode="before")
+    @classmethod
+    def _plausible_weight(cls, value: Any) -> float | None:
+        """A silly guess is dropped, not a reason to fail the whole answer."""
+        if isinstance(value, int | float) and 0 < value <= MAX_GRAMS_EACH:
+            return float(value)
+        return None
 
 
 class _Answer(BaseModel):
@@ -50,8 +62,9 @@ SCHEMA: dict[str, Any] = {
                         "enum": ["g", "kg", "ml", "l", "pcs", "portion", None],
                     },
                     "portion": {"type": ["string", "null"]},
+                    "grams_each": {"type": ["number", "null"]},
                 },
-                "required": ["food", "qty", "unit", "portion"],
+                "required": ["food", "qty", "unit", "portion", "grams_each"],
             },
         }
     },
@@ -60,11 +73,12 @@ SCHEMA: dict[str, Any] = {
 
 # Rules come from the Phase 6 benchmark: each line fixes a mistake the models made.
 SYSTEM = """You split a Ukrainian food diary phrase into foods. Reply with JSON only.
-- items: one per food. «кава з молоком» is two foods, but a food with its describing words is one: «йогурт грецький», «хліб житній», «куряча грудка», «сир кисломолочний». Words naming the meal («на обід», «снідала», «перекус») are not foods.
+- items: one per food. Whatever comes after «з», «із», «зі» is a separate food: «кава з молоком» → кава, молоко; «тости з маслом» → тост, масло; «канапка з сиром» → канапка, сир. But a food with its describing words is one: «йогурт грецький», «хліб житній», «куряча грудка», «сир кисломолочний». Words naming the meal («на обід», «снідала», «перекус») are not foods.
 - food: the food name in Ukrainian, nominative case, singular, lower case («яйця» → «яйце», «вівсянкою» → «вівсянка», «курячої грудки» → «куряча грудка»).
 - qty: the number said, digits or words («два» → 2, «пів» → 0.5, «півтора» → 1.5, «сто п'ятдесят» → 150), or null if none. The number may come after the unit: «грам сто п'ятдесят» → 150 g. «50 грам» is 50, not 0.5.
 - unit: g, kg, ml, l, pcs (pieces, «шт», counted things like яйця or банани), portion, or null.
-- portion: a named portion (склянка, тарілка, ложка, чашка, шматок, скибка, жменя) in nominative; then unit is portion and qty is 1 unless another number is said («тарілку борщу» → qty 1, portion тарілка). «ложка меду» is a portion, not ml. Otherwise portion is null.
+- portion: a named portion (склянка, тарілка, ложка, чашка, шматок, скибка, жменя) in nominative; then unit is portion and qty is 1 unless another number is said («тарілку борщу» → food борщ, qty 1, portion тарілка; «склянка молока» → food молоко, portion склянка). «ложка меду» is a portion, not ml. Otherwise portion is null.
+- grams_each: your estimate of the weight in grams of one piece or one portion as usually eaten in Ukraine: тост 30, скибка хліба 30, яйце 55, канапка 60, банан 120, яблуко 180, котлета 100, склянка 250, тарілка борщу 300, ложка меду 10. For a food added to another one, the amount added: масло на тост 5, молоко в каву 30. Give it for every food whose unit is pcs, portion or null, also when no number was said («бульдак» → 100, «масло» with тости → 15). Null only when unit is g, kg, ml or l.
 - Ignore filler words («ну», «е-е», «десь», «приблизно», «такий»). Never add a food that was not said."""
 
 
@@ -78,6 +92,29 @@ _UNIT_THEN_NUMBER = re.compile(
 def normalize(text: str) -> str:
     text = " ".join(text.lower().split())
     return _UNIT_THEN_NUMBER.sub(r"\2 \1", text)
+
+
+_UNIT_WORD = re.compile(r"^(грам\w*|гр|г|кілограм\w*|кг|мілілітр\w*|мл|літр\w*|л)\.?$")
+
+
+def merge_stray_units(items: list[ParsedItem]) -> list[ParsedItem]:
+    """«йогурт, грам сто п'ятдесят» sometimes comes back as foods «йогурт» and «грам» (150 g):
+    the amount belongs to the food before it."""
+    merged: list[ParsedItem] = []
+    for item in items:
+        prev = merged[-1] if merged else None
+        if (
+            _UNIT_WORD.match(item.food.strip())
+            and item.qty is not None
+            and prev
+            and prev.qty is None
+        ):
+            merged[-1] = prev.model_copy(
+                update={"qty": item.qty, "unit": item.unit, "portion": None, "grams_each": None}
+            )
+        else:
+            merged.append(item)
+    return merged
 
 
 class LlmClient:
@@ -108,7 +145,7 @@ class LlmClient:
             raise AiUnavailable(f"HTTP {resp.status_code}")
         try:
             content = resp.json()["message"]["content"]
-            return _Answer.model_validate(json.loads(content)).items
+            return merge_stray_units(_Answer.model_validate(json.loads(content)).items)
         except (ValueError, KeyError, TypeError, ValidationError) as exc:
             log.warning("Ollama answer is not usable: %s", exc)
             raise AiUnavailable("bad answer from the model") from exc

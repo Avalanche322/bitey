@@ -60,6 +60,7 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
   const edit = () => {
     if (reply.saved) return;
     choose(i.food!.name, [
+      ...(i.offer ? [{ label: 'Інші варіанти', run: () => chat.showOptions(reply.id, i.key) }] : []),
       ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
       {
         label: 'Змінити грами',
@@ -85,6 +86,11 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
         <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
           {i.food.name}
         </Text>
+        {i.offer ? (
+          <Text style={{ color: t.warn, fontSize: 13 }} numberOfLines={1}>
+            {`з Open Food Facts, перевірте${i.offer.brand ? ` · ${i.offer.brand}` : ''}`}
+          </Text>
+        ) : null}
         <Text style={{ color: i.guessed ? t.warn : t.muted, fontSize: 13 }}>
           {`${amount}${grams(i.grams)} г${i.guessed ? ' (приблизно)' : ''}`}
         </Text>
@@ -156,7 +162,7 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
       {m.catalog.slice(0, 8).map((p) => (
         <Pressable
           key={p.code}
-          onPress={() => chat.openCatalog(m.replyId, m.itemKey, p)}
+          onPress={() => chat.pickCatalog(m.replyId, m.itemKey, p, item.item)}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
@@ -178,13 +184,20 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
   );
 }
 
-function MessageView({ chat, m }: { chat: Chat; m: Message }) {
+function MessageView({ chat, m, onEdit }: { chat: Chat; m: Message; onEdit: (id: string, text: string) => void }) {
   const t = useTheme();
   if (m.from === 'user') {
+    const editable = chat.canEdit(m.id);
     return (
-      <Bubble mine>
-        <Text style={{ color: t.accentText, fontSize: 16 }}>{m.text}</Text>
-      </Bubble>
+      <Pressable
+        disabled={!editable}
+        onPress={() => choose(m.text, [{ label: 'Виправити', run: () => onEdit(m.id, m.text) }])}
+        accessibilityHint={editable ? 'Торкніться, щоб виправити' : undefined}
+        style={({ pressed }) => ({ alignSelf: 'flex-end', maxWidth: '92%', opacity: chat.editing === m.id ? 0.5 : pressed ? 0.8 : 1 })}>
+        <Bubble mine>
+          <Text style={{ color: t.accentText, fontSize: 16 }}>{m.text}</Text>
+        </Bubble>
+      </Pressable>
     );
   }
   if (m.kind === 'text') {
@@ -216,6 +229,7 @@ export function ChatPanel({
   bottom,
   footer,
   onClose,
+  onEdit,
 }: {
   chat: Chat;
   open: boolean;
@@ -224,6 +238,8 @@ export function ChatPanel({
   /** Height of the input bar that sits inside the panel's bottom edge. */
   footer: number;
   onClose: () => void;
+  /** «Виправити» on one of my messages. */
+  onEdit: (id: string, text: string) => void;
 }) {
   const t = useTheme();
   const scheme = useColorScheme();
@@ -298,7 +314,7 @@ export function ChatPanel({
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
           {chat.messages.map((m) => (
-            <MessageView key={m.id} chat={chat} m={m} />
+            <MessageView key={m.id} chat={chat} m={m} onEdit={onEdit} />
           ))}
         </ScrollView>
       </Animated.View>

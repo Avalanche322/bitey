@@ -133,3 +133,16 @@ def test_product_lookup():
     assert client.product(code)["code"] == code
     assert client.product("123456789") is None
     assert client.product("not-a-barcode") is None  # no request made
+
+
+# ---------- transliteration ----------
+
+
+def test_transliterates_ukrainian_to_latin():
+    from app.off.translit import latin_variants, to_latin
+
+    assert to_latin("бульдак") == "buldak"
+    assert to_latin("йогурт ябко") == "yohurt yabko"
+    assert to_latin("м'ясо") == "miaso"
+    assert latin_variants("гауда") == ["hauda", "gauda"]
+    assert latin_variants("buldak") == []

@@ -15,6 +15,7 @@ from app.db.base import utcnow
 from app.models import CatalogProduct, CatalogQuery, Portion, Product, ProductAlias
 from app.off.client import OffClient, OffUnavailable, to_search_words
 from app.off.mapper import to_catalog_row
+from app.off.translit import latin_variants
 from app.schemas import AdoptRequest
 
 MIN_QUERY_LENGTH = 2
@@ -103,32 +104,28 @@ def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProdu
     return list(session.scalars(stmt))
 
 
-def search(
-    session: Session, user_id: uuid.UUID, off: OffClient, text: str, limit: int
-) -> dict[str, Any]:
-    query = normalize_query(text)
-    if len(query) < MIN_QUERY_LENGTH:
-        return {"items": [], "source": "cache", "off_available": True}
+# A Cyrillic query with fewer hits than this is also searched in Latin letters: imported
+# products are named that way in OFF («бульдак» finds nothing, «buldak» finds Samyang).
+ENOUGH_HITS = 5
 
+
+def _lookup(
+    session: Session, off: OffClient, query: str, limit: int, call_off: bool
+) -> tuple[list[CatalogProduct], str, bool]:
+    """One query string: fresh cache, otherwise OFF, otherwise stale cache.
+
+    Returns (products, source, off_available)."""
     ttl = timedelta(hours=get_settings().catalog_query_ttl_hours)
     remembered = session.get(CatalogQuery, query)
     if remembered is not None and remembered.fetched_at > utcnow() - ttl:
-        items = _search_cache(session, query, limit)
-        return {
-            "items": _with_adopted(session, user_id, items),
-            "source": "cache",
-            "off_available": True,
-        }
+        return _search_cache(session, query, limit), "cache", True
+    if not call_off:
+        return _search_cache(session, query, limit), "cache", False
 
     try:
         hits = off.search(query)
     except OffUnavailable:
-        items = _search_cache(session, query, limit)
-        return {
-            "items": _with_adopted(session, user_id, items),
-            "source": "cache",
-            "off_available": False,
-        }
+        return _search_cache(session, query, limit), "cache", False
 
     rows = _map_unique(hits)
     _upsert(session, rows)
@@ -139,13 +136,31 @@ def search(
     # contains every query word, then OFF's own relevance order.
     order = {row["code"]: i for i, row in enumerate(rows)}
     stored = session.scalars(select(CatalogProduct).where(CatalogProduct.code.in_(order))).all()
-    ranked = sorted(stored, key=lambda p: (p.country_rank, not _mentions(p, query), order[p.code]))[
-        :limit
-    ]
+    ranked = sorted(stored, key=lambda p: (p.country_rank, not _mentions(p, query), order[p.code]))
+    return ranked[:limit], "off", True
+
+
+def search(
+    session: Session, user_id: uuid.UUID, off: OffClient, text: str, limit: int
+) -> dict[str, Any]:
+    query = normalize_query(text)
+    if len(query) < MIN_QUERY_LENGTH:
+        return {"items": [], "source": "cache", "off_available": True}
+
+    found, source, off_available = _lookup(session, off, query, limit, call_off=True)
+    for variant in latin_variants(query):
+        if len(found) >= ENOUGH_HITS:
+            break
+        more, more_source, _ = _lookup(session, off, variant, limit, call_off=off_available)
+        seen = {p.code for p in found}
+        found += [p for p in more if p.code not in seen]
+        if more_source == "off":
+            source = "off"
+
     return {
-        "items": _with_adopted(session, user_id, ranked),
-        "source": "off",
-        "off_available": True,
+        "items": _with_adopted(session, user_id, found[:limit]),
+        "source": source,
+        "off_available": off_available,
     }
 
 

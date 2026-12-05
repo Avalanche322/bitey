@@ -91,6 +91,15 @@ describe('amountInGrams', () => {
     expect(amountInGrams({ words: 'банан', qty: null, unit: null }, '', [])).toEqual({ grams: 100, guessed: true });
     expect(amountInGrams({ words: 'банан', qty: 2, unit: null }, '', [])).toEqual({ grams: 200, guessed: true });
   });
+
+  it("uses the model's estimate of one piece only when I have no portion", () => {
+    const toast = { words: 'тост', qty: 3, unit: 'pcs' as const, each: 30 };
+    expect(amountInGrams(toast, '', [])).toEqual({ grams: 90, guessed: true });
+    expect(amountInGrams(toast, '', [{ name: '1 шт', grams: 25 }])).toEqual({ grams: 75, guessed: false, portion: '1 шт' });
+    expect(amountInGrams({ words: 'масло', qty: null, unit: null, each: 5 }, '', [])).toEqual({ grams: 5, guessed: true });
+    expect(amountInGrams({ words: 'борщ', qty: 1, unit: 'portion', each: 320 }, '', [])).toEqual({ grams: 320, guessed: true });
+    expect(amountInGrams({ words: 'рис', qty: 150, unit: 'g', each: 200 }, '', [])).toEqual({ grams: 150, guessed: false });
+  });
 });
 
 describe('mealFromText', () => {

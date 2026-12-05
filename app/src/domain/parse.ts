@@ -11,6 +11,8 @@ export interface PhraseItem {
   words: string;
   qty: number | null;
   unit: Unit | null;
+  /** Grams of one piece or portion as the server's LLM estimated it, used only without my portions. */
+  each?: number | null;
 }
 
 const UNITS: [RegExp, Unit][] = [
@@ -141,6 +143,9 @@ const PIECE = /^(1\s*)?(шт|штук|штука|piece)/i;
  * match the food name (e.g. «склянки» in «склянки молока»); they may name a portion.
  * Without a unit, small numbers count portions (2 яйця) and large ones grams (вівсянка 60).
  */
+/** No portion of mine: an estimate, which the review marks «(приблизно)». */
+const guess = (each: number, k: number): Amount => ({ grams: Math.round(each * k), guessed: true });
+
 export function amountInGrams(item: PhraseItem, extraWords: string, portions: readonly NamedPortion[]): Amount {
   const { qty, unit } = item;
   const named = extraWords
@@ -158,14 +163,13 @@ export function amountInGrams(item: PhraseItem, extraWords: string, portions: re
     case 'l':
       return { grams: qty! * 1000, guessed: false };
     case 'pcs':
-      return times(portions.find((p) => PIECE.test(p.name)) ?? named ?? first, qty!) ?? { grams: 100 * qty!, guessed: true };
+      return times(portions.find((p) => PIECE.test(p.name)) ?? named ?? first, qty!) ?? guess(item.each ?? 100, qty!);
     case 'portion':
-      return times(named ?? first, qty!) ?? { grams: 300 * qty!, guessed: true };
+      return times(named ?? first, qty!) ?? guess(item.each ?? 300, qty!);
   }
   if (named) return times(named, qty ?? 1)!;
   if (qty !== null && qty >= 20) return { grams: qty, guessed: false };
-  if (qty !== null) return times(first, qty) ?? { grams: 100 * qty, guessed: true };
-  return times(first, 1) ?? { grams: 100, guessed: true };
+  return times(first, qty ?? 1) ?? guess(item.each ?? 100, qty ?? 1);
 }
 
 const MEAL_WORDS: [RegExp, 'breakfast' | 'lunch' | 'dinner' | 'snack'][] = [

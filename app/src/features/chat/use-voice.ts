@@ -1,6 +1,6 @@
 /**
- * Hold-to-talk: recording runs while the mic button is held; releasing it hands the file (m4a)
- * to `onRecorded`. A tap shorter than MIN_MS is not a recording: `onTooShort` explains how.
+ * Tap to talk: a tap starts recording, «Готово» hands the file (m4a) to `onRecorded`,
+ * «Скасувати» throws it away. Recording stops by itself after MAX_SECONDS.
  */
 import {
   AudioQuality,
@@ -10,10 +10,8 @@ import {
   useAudioRecorder,
   type RecordingOptions,
 } from 'expo-audio';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
-
-const MIN_MS = 600;
 
 // Whisper resamples everything to 16 kHz mono, so recording more only makes uploads bigger.
 const SPEECH: RecordingOptions = {
@@ -32,18 +30,47 @@ const SPEECH: RecordingOptions = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 };
 
-export function useVoice(onRecorded: (uri: string) => void, onTooShort: () => void) {
+export const MAX_SECONDS = 30;
+
+type Phase = 'idle' | 'starting' | 'recording';
+
+export function useVoice(onRecorded: (uri: string) => void) {
   const recorder = useAudioRecorder(SPEECH);
-  const [recording, setRecording] = useState(false);
-  // The finger may lift while permission or the audio session is still being set up.
-  const held = useRef(false);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [seconds, setSeconds] = useState(0);
+  // «Готово» or «Скасувати» may come while permission or the audio session is being set up.
+  const wanted = useRef<'record' | 'done' | 'cancel'>('cancel');
   const startedAt = useRef(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The auto-stop timer outlives renders; it must call the latest callback.
+  const deliver = useRef(onRecorded);
+  useEffect(() => {
+    deliver.current = onRecorded;
+  }, [onRecorded]);
+
+  const end = useCallback(
+    async (keep: boolean) => {
+      wanted.current = keep ? 'done' : 'cancel';
+      if (!startedAt.current) return; // still preparing: start() sees `wanted` and gives up
+      if (timer.current) clearInterval(timer.current);
+      timer.current = null;
+      startedAt.current = 0;
+      setPhase('idle');
+      setSeconds(0);
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
+      if (keep && recorder.uri) deliver.current(recorder.uri);
+    },
+    [recorder],
+  );
 
   const start = useCallback(async () => {
-    held.current = true;
+    if (phase !== 'idle') return;
+    wanted.current = 'record';
+    setPhase('starting');
     const permission = await requestRecordingPermissionsAsync();
     if (!permission.granted) {
-      held.current = false;
+      setPhase('idle');
       Alert.alert('Немає доступу до мікрофона', 'Дозвольте мікрофон у Параметрах, щоб диктувати їжу.', [
         { text: 'Скасувати', style: 'cancel' },
         { text: 'Параметри', onPress: () => void Linking.openSettings() },
@@ -52,26 +79,37 @@ export function useVoice(onRecorded: (uri: string) => void, onTooShort: () => vo
     }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
-    if (!held.current) {
-      onTooShort();
+    if (wanted.current !== 'record') {
+      setPhase('idle');
+      await setAudioModeAsync({ allowsRecording: false });
       return;
     }
     recorder.record();
     startedAt.current = Date.now();
-    setRecording(true);
-  }, [onTooShort, recorder]);
+    setSeconds(0);
+    setPhase('recording');
+    timer.current = setInterval(() => {
+      const s = Math.floor((Date.now() - startedAt.current) / 1000);
+      setSeconds(s);
+      if (s >= MAX_SECONDS) void end(true);
+    }, 250);
+  }, [end, phase, recorder]);
 
-  const stop = useCallback(async () => {
-    held.current = false;
-    if (!startedAt.current) return; // still preparing: start() sees `held` and gives up
-    const ms = Date.now() - startedAt.current;
-    startedAt.current = 0;
-    setRecording(false);
-    await recorder.stop();
-    await setAudioModeAsync({ allowsRecording: false });
-    if (ms < MIN_MS) onTooShort();
-    else if (recorder.uri) onRecorded(recorder.uri);
-  }, [onRecorded, onTooShort, recorder]);
+  // Leaving the screen mid-recording: stop the timer; the recorder is released by expo-audio.
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
 
-  return { recording, start, stop };
+  return {
+    /** Recording or getting ready to: the bar shows the recording controls. */
+    active: phase !== 'idle',
+    recording: phase === 'recording',
+    seconds,
+    start,
+    done: useCallback(() => end(true), [end]),
+    cancel: useCallback(() => end(false), [end]),
+  };
 }

@@ -4,7 +4,7 @@
  */
 import { Redirect, router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/provider';
@@ -14,7 +14,7 @@ import type { Meal } from '@/domain/types';
 import { entriesForDay, goals } from '@/db/queries';
 import { ChatPanel } from '@/features/chat/chat-panel';
 import { useChat } from '@/features/chat/use-chat';
-import { useVoice } from '@/features/chat/use-voice';
+import { MAX_SECONDS, useVoice } from '@/features/chat/use-voice';
 import { Calendar } from '@/features/home/calendar';
 import { DaySummary } from '@/features/home/day-summary';
 import { HeaderMenu } from '@/features/home/header-menu';
@@ -51,9 +51,15 @@ export default function Home() {
   const input = useRef<TextInputInstance>(null);
   const keyboard = useKeyboardHeight();
   const chat = useChat(day);
-  const voice = useVoice(chat.sendVoice, () =>
-    Alert.alert('Утримуйте кнопку', 'Натисніть і тримайте мікрофон, поки говорите, потім відпустіть.'),
-  );
+  // Text that came from speech is logged as voice, even after the user corrects it.
+  const spoken = useRef(false);
+  const voice = useVoice(async (uri) => {
+    const said = await chat.transcribe(uri);
+    if (said) {
+      setText((typed) => (typed.trim() ? `${typed.trim()} ${said}` : said));
+      spoken.current = true;
+    }
+  });
   // A food that arrived from the scanner or a product card opens the chat by itself.
   const showChat = chatOpen || chat.messages.length > 0;
   // The bar's full height, so the chat's last message stays above it.
@@ -76,12 +82,22 @@ export default function Home() {
   const send = () => {
     const said = text;
     setText('');
-    void chat.send(said);
+    void chat.send(said, spoken.current ? 'voice' : 'manual');
+    spoken.current = false;
+  };
+  /** «Виправити» on my message: its text back into the field; sending replaces the answer. */
+  const edit = (id: string, said: string) => {
+    chat.setEditing(id);
+    setText(said);
+    spoken.current = false;
+    input.current?.focus();
   };
   const close = () => {
     Keyboard.dismiss();
     setChatOpen(false);
     setText('');
+    spoken.current = false;
+    void voice.cancel();
     chat.reset();
   };
 
@@ -112,19 +128,19 @@ export default function Home() {
         bottom={keyboard + 8}
         footer={barHeight - 8}
         onClose={close}
+        onEdit={edit}
       />
       <InputBar
         value={text}
         onChangeText={setText}
         onSend={send}
         onFocus={() => setChatOpen(true)}
-        onVoiceStart={() => {
+        onVoice={() => {
           Keyboard.dismiss();
           setChatOpen(true);
           void voice.start();
         }}
-        onVoiceEnd={() => void voice.stop()}
-        recording={voice.recording}
+        voice={{ ...voice, max: MAX_SECONDS, done: () => void voice.done(), cancel: () => void voice.cancel() }}
         keyboard={keyboard}
         embedded={showChat}
         inputRef={input}

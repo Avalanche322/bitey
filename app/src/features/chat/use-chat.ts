@@ -4,19 +4,19 @@
  * foods; when the server is out of reach or too slow, the app's own parser does. Speech goes
  * to the server's Whisper first and then the same way as typed text.
  */
-import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { CatalogProduct } from '@/api/client';
 import { forGrams, sum } from '@/domain/calc';
 import { mealForTime } from '@/domain/dates';
-import { mealFromText, parsePhrase, type PhraseItem } from '@/domain/parse';
+import { amountInGrams, mealFromText, parsePhrase, type PhraseItem } from '@/domain/parse';
 import type { LogSource, Meal } from '@/domain/types';
-import { logItems, searchMine, type Food } from '@/db/queries';
+import { foodById, logItems, searchMine, type Food } from '@/db/queries';
 import { newId } from '@/db/ids';
 import { useDraft } from '@/features/draft';
 import { useDb } from '@/features/hooks';
 import { amountFor, fromServer, resolveItems } from '@/features/phrase';
+import { adoptCatalog } from '@/features/save-food';
 import { useSync } from '@/sync/provider';
 import { kcal, MEAL_LABEL } from '@/ui/format';
 
@@ -28,6 +28,11 @@ export interface ChatItem {
   guessed: boolean;
   portion?: string;
   alternatives: Food[];
+  /**
+   * The food is Open Food Facts' best guess, not one of mine yet: the card says to check it,
+   * and logging saves it into my products.
+   */
+  offer?: CatalogProduct;
 }
 
 export type Message =
@@ -53,11 +58,44 @@ export type Message =
 export type ItemsMessage = Extract<Message, { kind: 'items' }>;
 export type SearchMessage = Extract<Message, { kind: 'search' }>;
 
+/** A user message and everything that answered it, up to the next user message. */
+function exchange(list: readonly Message[], userId: string): Message[] {
+  const from = list.findIndex((m) => m.id === userId);
+  if (from < 0) return [];
+  const next = list.findIndex((m, k) => k > from && m.from === 'user');
+  const part = list.slice(from, next < 0 ? undefined : next);
+  // Search cards answer an item of this exchange even when they come later.
+  const replies = new Set(part.map((m) => m.id));
+  return [...part, ...list.filter((m) => m.from === 'bot' && m.kind === 'search' && replies.has(m.replyId) && !part.includes(m))];
+}
+
+const withoutExchange = (list: readonly Message[], userId: string) => {
+  const gone = new Set(exchange(list, userId).map((m) => m.id));
+  return list.filter((m) => !gone.has(m.id));
+};
+
 export function itemsTotal(items: readonly ChatItem[]) {
   return sum(items.filter((i) => i.food).map((i) => forGrams(i.food!.per100, i.grams)));
 }
 
 const wholeItem = (food: Food): PhraseItem => ({ words: food.name, qty: null, unit: null });
+
+/** A catalog product shown in the chat before it is saved; `id` is the one it will get. */
+function offeredFood(c: CatalogProduct, id = newId()): Food {
+  return {
+    kind: 'product',
+    id,
+    name: c.name_uk ?? c.name,
+    per100: {
+      kcal_100g: c.kcal_100g,
+      protein_100g: c.protein_100g,
+      fat_100g: c.fat_100g,
+      carbs_100g: c.carbs_100g,
+      fiber_100g: c.fiber_100g,
+    },
+    isFavorite: false,
+  };
+}
 
 export function useChat(day: string) {
   const db = useDb();
@@ -65,13 +103,8 @@ export function useChat(day: string) {
   const { api } = useSync();
   const [messages, setMessages] = useState<Message[]>([]);
   const [meal, setMeal] = useState<Meal>(mealForTime());
-  // The latest messages for callbacks that run later (after another screen returns).
-  const latest = useRef<Message[]>([]);
-  useEffect(() => {
-    latest.current = messages;
-  }, [messages]);
-  // Where a food picked on another screen (Open Food Facts card) should go.
-  const target = useRef<{ replyId: string; itemKey: string } | null>(null);
+  /** The user message being corrected: the next send replaces it and its answer. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   const patch = useCallback((id: string, change: (m: Message) => Message) => {
     setMessages((list) => list.map((m) => (m.id === id ? change(m) : m)));
@@ -107,9 +140,32 @@ export function useChat(day: string) {
           error = (e as Error).message;
         }
       }
-      patch(id, (m) => (m.from === 'bot' && m.kind === 'search' ? { ...m, mine, catalog, loading: false, error } : m));
+      // Nothing of mine: take Open Food Facts' best match right away, marked to check. The
+      // search card stays hidden until the user asks for other options.
+      const best = !mine.length ? catalog.find((c) => !c.adopted_product_id) : undefined;
+      patch(id, (m) =>
+        m.from === 'bot' && m.kind === 'search' ? { ...m, mine, catalog, loading: false, error, done: !!best } : m,
+      );
+      if (best) {
+        patchItem(replyId, itemKey, (i) =>
+          i.food ? i : { ...i, food: offeredFood(best), offer: best, ...amountInGrams(i.item, '', []) },
+        );
+      }
     },
-    [api, db, patch],
+    [api, db, patch, patchItem],
+  );
+
+  /** Show the search results for an item again, to pick something else. */
+  const showOptions = useCallback(
+    (replyId: string, itemKey: string) =>
+      setMessages((list) => {
+        const card = list.find(
+          (m): m is SearchMessage => m.from === 'bot' && m.kind === 'search' && m.replyId === replyId && m.itemKey === itemKey,
+        );
+        // Move it to the end, where the user is looking.
+        return card ? [...list.filter((m) => m !== card), { ...card, done: false }] : list;
+      }),
+    [],
   );
 
   const pending = useCallback((text: string) => {
@@ -142,7 +198,8 @@ export function useChat(day: string) {
       const said = mealFromText(text);
       const replyMeal = said.meal ?? meal;
       if (said.meal) setMeal(said.meal);
-      setMessages((list) => [...list, { id: newId(), from: 'user', text }]);
+      setMessages((list) => [...(editing ? withoutExchange(list, editing) : list), { id: newId(), from: 'user', text }]);
+      setEditing(null);
       const resolved = await resolveItems(db, await split(said.rest));
       if (!resolved.length) {
         setMessages((list) => [
@@ -157,31 +214,36 @@ export function useChat(day: string) {
       // Unknown words: look them up right away, mine first, then Open Food Facts.
       for (const i of items.filter((x) => !x.food)) await search(replyId, i.key, i.item.words);
     },
-    [db, meal, search, split],
+    [db, editing, meal, search, split],
   );
 
-  /** A recording (local m4a): the server turns it into text, then it is sent like typed text. */
-  const sendVoice = useCallback(
-    async (uri: string) => {
+  /** Whether a user message can still be corrected: nothing from its answer is logged yet. */
+  const canEdit = useCallback((id: string) => !exchange(messages, id).some((m) => m.from === 'bot' && m.kind === 'items' && m.saved), [messages]);
+
+  /**
+   * A recording (local m4a) as text, or null. The text goes into the input field to check and
+   * correct before sending: speech recognition does mishear food names.
+   */
+  const transcribe = useCallback(
+    async (uri: string): Promise<string | null> => {
       const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!api) {
         say('Голос розпізнає сервер, а зв’язку з ним немає. Опишіть їжу текстом.');
-        return;
+        return null;
       }
       const done = pending('Слухаю…');
-      let text: string;
       try {
-        text = (await api.transcribe(uri)).text;
+        const text = (await api.transcribe(uri)).text.trim();
+        if (!text) say('Нічого не почув. Спробуйте ще раз ближче до мікрофона.');
+        return text || null;
       } catch (e) {
-        done();
         say(`Не вдалося розпізнати голос: ${(e as Error).message}`);
-        return;
+        return null;
+      } finally {
+        done();
       }
-      done();
-      if (!text.trim()) say('Нічого не почув. Спробуйте ще раз ближче до мікрофона.');
-      else await send(text, 'voice');
     },
-    [api, pending, send],
+    [api, pending],
   );
 
   /** Put `food` in place of an item, keeping the amount the user said. */
@@ -189,8 +251,8 @@ export function useChat(day: string) {
     async (replyId: string, key: string, food: Food, item: PhraseItem) => {
       const amount = await amountFor(db, item, food);
       patchItem(replyId, key, (i) => {
-        const others = [i.food, ...i.alternatives].filter((f): f is Food => !!f && f.id !== food.id);
-        return { ...i, food, ...amount, alternatives: others };
+        const others = [i.offer ? null : i.food, ...i.alternatives].filter((f): f is Food => !!f && f.id !== food.id);
+        return { ...i, food, ...amount, alternatives: others, offer: undefined };
       });
       setMessages((list) =>
         list.map((m) =>
@@ -201,17 +263,36 @@ export function useChat(day: string) {
     [db, patchItem],
   );
 
-  const openCatalog = useCallback((replyId: string, itemKey: string, p: CatalogProduct) => {
-    target.current = { replyId, itemKey };
-    router.push({
-      pathname: '/product',
-      params: p.adopted_product_id ? { id: p.adopted_product_id, add: '1' } : { code: p.code, add: '1' },
-    });
-  }, []);
+  /** Another Open Food Facts product for an item: shown right away, saved on «Записати». */
+  const pickCatalog = useCallback(
+    async (replyId: string, key: string, c: CatalogProduct, item: PhraseItem) => {
+      if (c.adopted_product_id) {
+        const mine = await foodById(db, 'product', c.adopted_product_id);
+        if (mine) return pick(replyId, key, mine, item);
+      }
+      patchItem(replyId, key, (i) => ({
+        ...i,
+        food: offeredFood(c),
+        offer: c,
+        ...amountInGrams(i.item, '', []),
+        alternatives: i.offer ? i.alternatives : [i.food, ...i.alternatives].filter((f): f is Food => !!f),
+      }));
+      setMessages((list) =>
+        list.map((m) =>
+          m.from === 'bot' && m.kind === 'search' && m.replyId === replyId && m.itemKey === key ? { ...m, done: true } : m,
+        ),
+      );
+    },
+    [db, patchItem, pick],
+  );
 
   const save = useCallback(
     async (reply: ItemsMessage) => {
-      const items = reply.items.filter((i) => i.food && i.grams > 0);
+      const items: ChatItem[] = [];
+      // Open Food Facts guesses become my products now, so the log points at something real.
+      for (const i of reply.items.filter((x) => x.food && x.grams > 0)) {
+        items.push(i.offer ? { ...i, food: await adoptCatalog(db, i.offer, i.food!.id, i.item.words) } : i);
+      }
       if (!items.length) return;
       await logItems(
         db,
@@ -220,7 +301,11 @@ export function useChat(day: string) {
         reply.meal,
         reply.source,
       );
-      patch(reply.id, (m) => (m.from === 'bot' && m.kind === 'items' ? { ...m, saved: true } : m));
+      patch(reply.id, (m) =>
+        m.from === 'bot' && m.kind === 'items'
+          ? { ...m, saved: true, items: m.items.map((i) => ({ ...i, offer: undefined })) }
+          : m,
+      );
       const total = itemsTotal(items).kcal;
       setMessages((list) => [
         ...list,
@@ -230,20 +315,14 @@ export function useChat(day: string) {
     [day, db, patch],
   );
 
-  // Foods that other screens put into the draft (product card, scanner) come back here:
-  // into the item they were searched for, or as a new answer to confirm.
+  // Foods that other screens put into the draft (product card, scanner) come back here as a
+  // new answer to confirm.
   const { items: incoming, source: incomingSource, clear: clearDraft } = draft;
   useEffect(() => {
     if (!incoming.length) return;
     clearDraft();
-    const to = target.current;
-    target.current = null;
-    const reply = to && latest.current.find((m): m is ItemsMessage => m.id === to.replyId && m.from === 'bot' && m.kind === 'items');
-    const item = to && reply?.items.find((i) => i.key === to.itemKey);
-    if (to && item) {
-      void pick(to.replyId, to.itemKey, incoming[0].food, item.item);
-      return;
-    }
+    // The draft is filled by another screen; it is drained into the chat once, then cleared.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMessages((list) => [
       ...list,
       {
@@ -263,12 +342,12 @@ export function useChat(day: string) {
         })),
       },
     ]);
-  }, [incoming, incomingSource, clearDraft, meal, pick]);
+  }, [incoming, incomingSource, clearDraft, meal]);
 
   const reset = useCallback((nextMeal?: Meal) => {
     setMessages([]);
+    setEditing(null);
     setMeal(nextMeal ?? mealForTime());
-    target.current = null;
   }, []);
 
   const setGrams = useCallback(
@@ -278,7 +357,7 @@ export function useChat(day: string) {
   );
   const remove = useCallback((replyId: string, key: string) => patchItem(replyId, key, () => null), [patchItem]);
 
-  return { messages, meal, send, sendVoice, search, pick, openCatalog, save, reset, setGrams, remove };
+  return { messages, meal, editing, setEditing, canEdit, send, transcribe, search, showOptions, pick, pickCatalog, save, reset, setGrams, remove };
 }
 
 export type Chat = ReturnType<typeof useChat>;

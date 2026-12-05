@@ -76,6 +76,30 @@ def test_search_falls_back_to_cache_when_off_is_down(client, off):
     assert [i["code"] for i in body["items"]] == ["4820217631783"]  # Cyrillic trigram match
 
 
+def test_cyrillic_query_with_few_hits_is_also_searched_in_latin(client, off):
+    body = load_fixture("off_search_milk.json")
+
+    def reply(request):
+        q = request.url.params["q"]
+        if q.startswith("buldak"):
+            return httpx.Response(200, json=body)
+        return httpx.Response(200, json={"hits": []})
+
+    route = off.get(SEARCH_URL).mock(side_effect=reply)
+    found = client.get("/api/v1/catalog/search", params={"q": "Бульдак"}).json()
+
+    assert route.call_count == 2
+    assert found["source"] == "off" and len(found["items"]) == 4
+
+
+def test_cyrillic_query_with_enough_hits_skips_latin(client, off):
+    body = load_fixture("off_search_milk.json")
+    many = [{**body["hits"][2], "code": f"59000000001{i:02d}"} for i in range(6)]
+    route = off.get(SEARCH_URL).mock(return_value=httpx.Response(200, json={"hits": many}))
+    client.get("/api/v1/catalog/search", params={"q": "молоко"})
+    assert route.call_count == 1
+
+
 def test_too_short_query_does_not_call_off(client, off):
     route = _mock_search(off)
     body = client.get("/api/v1/catalog/search", params={"q": "*"}).json()

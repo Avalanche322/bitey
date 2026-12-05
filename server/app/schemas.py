@@ -249,6 +249,7 @@ class ParsedItemRead(BaseModel):
     qty: float | None
     unit: Literal["g", "kg", "ml", "l", "pcs", "portion"] | None
     portion: str | None
+    grams_each: float | None = None
 
 
 class ParseResponse(BaseModel):

@@ -37,8 +37,8 @@ def test_parse_returns_items_without_showing_my_foods_to_the_model(client, model
         models,
         {
             "items": [
-                {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None},
-                {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None},
+                {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None, "grams_each": 55},
+                {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None, "grams_each": None},
             ]
         },
     )
@@ -47,8 +47,8 @@ def test_parse_returns_items_without_showing_my_foods_to_the_model(client, model
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["items"] == [
-        {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None},
-        {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None},
+        {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None, "grams_each": 55},
+        {"food": "вівсянка", "qty": 60, "unit": "g", "portion": None, "grams_each": None},
     ]
     sent = json.loads(route.calls.last.request.content)
     assert sent["format"]["required"] == ["items"] and sent["options"]["temperature"] == 0
@@ -70,6 +70,23 @@ def test_parse_answers_503_when_the_model_fails(client, models, content, status)
     _llm_answers(models, content, status)
     resp = client.post("/api/v1/parse", json={"text": "два яйця"})
     assert resp.status_code == 503
+
+
+@pytest.mark.parametrize("guess", [0, -5, 99_999, "багато", None])
+def test_parse_drops_an_implausible_weight_guess(client, models, guess):
+    item = {"food": "тост", "qty": 3, "unit": "pcs", "portion": None, "grams_each": guess}
+    _llm_answers(models, {"items": [item]})
+    resp = client.post("/api/v1/parse", json={"text": "три тости"})
+    assert resp.status_code == 200
+    assert resp.json()["items"][0] == {**item, "grams_each": None}
+
+
+def test_parse_gives_a_stray_unit_to_the_food_before_it(client, models):
+    yogurt = {"food": "йогурт", "qty": None, "unit": None, "portion": None, "grams_each": 100}
+    gram = {"food": "грам", "qty": 150, "unit": "g", "portion": None, "grams_each": None}
+    _llm_answers(models, {"items": [yogurt, gram]})
+    resp = client.post("/api/v1/parse", json={"text": "йогурт, грам сто п'ятдесят"})
+    assert resp.json()["items"] == [{**yogurt, "qty": 150, "unit": "g", "grams_each": None}]
 
 
 def test_parse_answers_503_when_ollama_is_down(client, models):
