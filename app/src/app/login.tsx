@@ -1,12 +1,13 @@
 /** Sign in or create an account (docs/adr/0007-accounts-and-auth.md). */
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Text } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/provider';
 import { isOtherUser, type SignInMode } from '@/auth/session';
 import { SERVER_URL } from '@/auth/storage';
 import { countDirty } from '@/db/repo';
+import { Logo } from '@/features/home/logo';
 import { useData } from '@/features/hooks';
 import { Button, Card, Field, Label, Screen, Segmented, Title } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -66,7 +67,10 @@ export default function Login() {
 
   return (
     <Screen>
-      <Title>{auth.status === 'expired' ? 'Увійдіть знову' : 'Калорії'}</Title>
+      <View style={{ alignItems: 'center', paddingTop: 8 }}>
+        <Logo size={96} />
+      </View>
+      <Title>{auth.status === 'expired' ? 'Увійдіть знову' : 'Bitey'}</Title>
       {auth.status === 'expired' ? (
         <Label>Сесія завершилась. Записи на телефоні збережені й синхронізуються після входу.</Label>
       ) : (

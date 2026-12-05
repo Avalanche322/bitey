@@ -26,7 +26,7 @@ export default function RootLayout() {
           <SyncProvider>
             <DraftProvider>
               <Stack screenOptions={{ headerBackTitle: 'Назад', headerTintColor: t.accent, contentStyle: { backgroundColor: t.bg } }}>
-                <Stack.Screen name="index" options={{ title: 'Калорії', headerShadowVisible: false }} />
+                <Stack.Screen name="index" options={{ title: 'Bitey', headerShadowVisible: false }} />
                 <Stack.Screen name="scanner" options={{ presentation: 'fullScreenModal', headerShown: false }} />
                 <Stack.Screen name="product" options={{ title: 'Продукт' }} />
                 <Stack.Screen name="recipe" options={{ title: 'Страва' }} />

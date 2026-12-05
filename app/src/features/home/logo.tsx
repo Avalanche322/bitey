@@ -1,21 +1,15 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 
-import { Icon } from '@/ui/icon';
-import { useTheme } from '@/ui/theme';
-
-/** The app mark: a pink circle with a leaf. */
+/** The app mark: Bitey's icon, the same picture as on the home screen. */
 export function Logo({ size = 38 }: { size?: number }) {
-  const t = useTheme();
   return (
-    <LinearGradient
-      colors={[t.accent, t.accentEnd]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+    <Image
+      source={require('../../../assets/images/logo.png')}
       accessible
       accessibilityRole="image"
-      accessibilityLabel="Калорії"
-      style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="leaf" glyph="❦" color={t.accentText} size={size * 0.5} />
-    </LinearGradient>
+      accessibilityLabel="Bitey"
+      contentFit="contain"
+      style={{ width: size, height: size }}
+    />
   );
 }

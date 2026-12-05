@@ -1,6 +1,6 @@
-# Traking Calories
+# Bitey
 
-Особистий трекер калорій для iPhone з власним домашнім сервером.
+Особистий трекер калорій для iPhone з власним домашнім сервером. Репозиторій `traking-calories`.
 
 - **app/** — мобільний застосунок (Expo, React Native, TypeScript), працює офлайн з локальною SQLite.
 - **server/** — API (FastAPI, Python 3.12) + PostgreSQL на `vivobook-server`, синхронізація та каталог Open Food Facts.
@@ -76,7 +76,7 @@ npx expo prebuild --platform ios          # після зміни app.json аб�
 npx expo run:ios --configuration Release --device   # вибрати свій iPhone у списку
 ```
 
-Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode відкривати не треба. Інший Apple ID: один раз вибрати Team в `ios/Kalorii.xcworkspace` → Signing & Capabilities і замінити `appleTeamId`.
+Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode відкривати не треба. Інший Apple ID: один раз вибрати Team в `ios/Bitey.xcworkspace` → Signing & Capabilities і замінити `appleTeamId`.
 
 Після першого встановлення: на iPhone Налаштування → Загальні → VPN і керування пристроєм → довіряти своєму Apple ID.
 
@@ -84,7 +84,7 @@ Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode від�
 - **Вікно «codesign wants to access key» з'являється знову й знову.** Один раз виконати в Терміналі й ввести пароль сховища ключів:
   `security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db`
 - **«You already have a current Development certificate», а підпису немає.** Ключ сертифіката загубився: Xcode → Settings → Accounts → Manage Certificates → правий клік по сірому сертифікату → Revoke, потім «+» → Apple Development.
-- **Встановлення падає з `ApplicationVerificationFailed` («No code signature found»).** У кеші лишились модулі з невдалої збірки: видалити `~/Library/Developer/Xcode/DerivedData/Kalorii-*` і зібрати знову.
+- **Встановлення падає з `ApplicationVerificationFailed` («No code signature found»).** У кеші лишились модулі з невдалої збірки: видалити `~/Library/Developer/Xcode/DerivedData/Bitey-*` і зібрати знову.
 
 - З безкоштовним Apple ID підпис діє **7 днів**: після цього застосунок перестає відкриватися, і його треба перевстановити тією самою командою. Дані на телефоні при перевстановленні зберігаються, а все записане й так є на сервері.
 - На iPhone має бути увімкнений Tailscale, інакше застосунок працює офлайн і синхронізується пізніше.

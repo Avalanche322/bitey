@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Калорії",
+    "name": "Bitey",
     "slug": "traking-calories",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,7 @@
     "scheme": "trakingcalories",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "dev.trakingcalories.app",
       "appleTeamId": "J9N9FZ3F2Q",
       "supportsTablet": false
@@ -33,7 +33,7 @@
         {
           "backgroundColor": "#FCE9F1",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120,
+          "imageWidth": 140,
           "dark": {
             "backgroundColor": "#161416",
             "image": "./assets/images/splash-icon.png"
