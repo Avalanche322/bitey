@@ -15,7 +15,7 @@ import type {
 import { matchedWords } from '@/domain/parse';
 
 import type { Db } from './db';
-import { getById, list, saveAll, type Write } from './repo';
+import { getById, list, save, saveAll, type Write } from './repo';
 
 /** Something that can be logged: one of my products or recipes, with nutrients per 100 g. */
 export interface Food {
@@ -36,6 +36,21 @@ export async function entriesForDay(db: Db, day: string): Promise<LogEntry[]> {
 
 export async function goals(db: Db): Promise<Goal[]> {
   return list(db, 'goals', { orderBy: 'valid_from' });
+}
+
+export type GoalValues = Pick<Goal, 'kcal' | 'protein_g' | 'fat_g' | 'carbs_g'>;
+
+/** One goal per start date: setting today's goal again updates it, a new day starts a new one. */
+export async function saveGoal(db: Db, day: string, goal: GoalValues): Promise<void> {
+  const existing = (await list(db, 'goals', { where: 'valid_from = ?', params: [day] }))[0];
+  await save(db, 'goals', {
+    id: existing?.id,
+    valid_from: day,
+    kcal: Math.round(goal.kcal),
+    protein_g: Math.round(goal.protein_g),
+    fat_g: Math.round(goal.fat_g),
+    carbs_g: Math.round(goal.carbs_g),
+  });
 }
 
 export async function profile(db: Db): Promise<Profile | null> {

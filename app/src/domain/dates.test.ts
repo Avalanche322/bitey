@@ -1,4 +1,4 @@
-import { addDays, weekOf, weekStart } from './dates';
+import { addDays, parseBirthDate, weekOf, weekStart } from './dates';
 
 describe('calendar helpers', () => {
   it('starts weeks on Monday', () => {
@@ -22,5 +22,19 @@ describe('calendar helpers', () => {
   it('crosses years and leap days', () => {
     expect(weekOf('2027-01-01')[0]).toBe('2026-12-28');
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+  });
+});
+
+describe('parseBirthDate', () => {
+  const now = new Date(2026, 11, 5);
+  it('reads дд.мм.рррр and similar separators', () => {
+    expect(parseBirthDate('15.06.1996', now)).toBe('1996-06-15');
+    expect(parseBirthDate(' 1/2/1990 ', now)).toBe('1990-02-01');
+  });
+  it('rejects impossible, future and partial dates', () => {
+    expect(parseBirthDate('31.02.1990', now)).toBeNull();
+    expect(parseBirthDate('01.01.2027', now)).toBeNull();
+    expect(parseBirthDate('15.06.96', now)).toBeNull();
+    expect(parseBirthDate('', now)).toBeNull();
   });
 });

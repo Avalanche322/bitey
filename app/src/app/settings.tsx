@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/provider';
 import { SERVER_URL } from '@/auth/storage';
 import { useDraft } from '@/features/draft';
 import { GoalForm } from '@/features/goal-form';
+import { ProfileForm } from '@/features/profile-form';
 import { useSync } from '@/sync/provider';
 import { Button, Card, Label, Screen, SectionHeader, Segmented } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
@@ -49,6 +50,7 @@ export default function Settings() {
 
   return (
     <Screen edges={['bottom']}>
+      <ProfileForm />
       <GoalForm />
 
       <SectionHeader>Тема</SectionHeader>

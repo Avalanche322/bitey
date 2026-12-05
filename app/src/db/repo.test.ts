@@ -1,6 +1,17 @@
 /** @jest-environment node */
 import type { Db } from './db';
-import { copyMeal, entriesForDay, logItems, productByBarcode, productFood, recentItems, searchMine } from './queries';
+import {
+  copyMeal,
+  entriesForDay,
+  goals,
+  logItems,
+  productByBarcode,
+  productFood,
+  profile,
+  recentItems,
+  saveGoal,
+  searchMine,
+} from './queries';
 import {
   applyRemote,
   countDirty,
@@ -163,5 +174,25 @@ describe('queries', () => {
     expect(await copyMeal(db, '2026-12-03', 'breakfast', '2026-12-05')).toBe(1);
     const [copy] = await entriesForDay(db, '2026-12-05');
     expect(copy).toMatchObject({ grams: 60, source: 'repeat', meal: 'breakfast' });
+  });
+});
+
+describe('norm', () => {
+  it('keeps the weight goal, pace and target in the profile', async () => {
+    await save(db, 'profile', {
+      sex: 'female', birth_date: '1996-06-15', height_cm: 165, weight_kg: 70, activity: 'moderate',
+      goal: 'lose', rate_kg_week: 0.5, target_weight_kg: 63,
+    });
+    const me = (await profile(db))!;
+    expect([me.goal, me.rate_kg_week, me.target_weight_kg]).toEqual(['lose', 0.5, 63]);
+    expect((await dirtyRows(db, 'profile', 10))[0]).toMatchObject({ goal: 'lose', rate_kg_week: 0.5 });
+  });
+
+  it('saveGoal keeps one goal per start day and rounds it', async () => {
+    await saveGoal(db, '2026-12-05', { kcal: 1650, protein_g: 126, fat_g: 50, carbs_g: 174 });
+    await saveGoal(db, '2026-12-05', { kcal: 1700.4, protein_g: 120, fat_g: 55, carbs_g: 180 });
+    await saveGoal(db, '2026-12-06', { kcal: 1800, protein_g: 120, fat_g: 55, carbs_g: 200 });
+    const all = await goals(db);
+    expect(all.map((g) => [g.valid_from, g.kcal])).toEqual([['2026-12-05', 1700], ['2026-12-06', 1800]]);
   });
 });

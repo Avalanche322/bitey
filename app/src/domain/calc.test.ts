@@ -7,7 +7,7 @@ import {
   recipePer100,
   round1,
   rounded,
-  suggestGoal,
+  planGoal,
   sum,
   totals,
 } from './calc';
@@ -89,25 +89,105 @@ describe('goals', () => {
     expect(bmr('female', 60, 165, 30)).toBeCloseTo(1320.25);
   });
 
-  const profile: Profile = {
+  const woman: Profile = {
     ...sync,
     id: 'me',
-    sex: 'male',
-    birth_date: '1996-06-15',
-    height_cm: 180,
-    weight_kg: 80,
+    sex: 'female',
+    birth_date: '1996-06-15', // 30 on the day below
+    height_cm: 165,
+    weight_kg: 70,
     activity: 'moderate',
+    goal: 'lose',
+    rate_kg_week: 0.5,
+    target_weight_kg: 63,
   };
-  it('suggests maintenance calories and macros', () => {
-    const goal = suggestGoal(profile, '2026-12-04')!; // 30 years old
-    expect(goal.kcal).toBe(Math.round(1780 * 1.55));
-    expect(goal.protein_g).toBe(128);
-    expect(goal.fat_g).toBe(Math.round((goal.kcal * 0.3) / 9));
-    expect(goal.protein_g * 4 + goal.fat_g * 9 + goal.carbs_g * 4).toBeCloseTo(goal.kcal, -1);
+  const day = '2026-12-04';
+
+  it('plans losing 0.5 kg a week: BMR × activity − 550 kcal, and Б/Ж/В for losing', () => {
+    const plan = planGoal(woman, day)!;
+    expect(plan.age).toBe(30);
+    expect(plan.bmr).toBeCloseTo(1420.25); // 700 + 1031.25 − 150 − 161
+    expect(plan.tdee).toBeCloseTo(2201.39, 1); // × 1.55
+    expect(plan.kcal).toBe(1650); // 2201 − 550, rounded to 10
+    expect(plan.protein_g).toBe(126); // 1.8 g/kg
+    expect(plan.fat_g).toBe(50); // 27 % of calories
+    expect(plan.carbs_g).toBe(174); // the rest
+    expect(plan.fiber_g).toBe(23); // 14 g per 1000 kcal
+    expect(plan.rateKgWeek).toBeCloseTo(0.5, 1);
+    expect(plan.weeksToTarget).toBe(14); // 7 kg at 0.5 kg a week
+    expect(plan.warnings).toEqual([]);
   });
+
+  const man: Profile = { ...woman, sex: 'male', height_cm: 180, weight_kg: 80, goal: 'maintain', rate_kg_week: null, target_weight_kg: null };
+
+  it('maintenance is BMR × activity with 1.4 g/kg protein', () => {
+    const plan = planGoal(man, day)!;
+    expect(plan.kcal).toBe(2760); // 1780 × 1.55 = 2759
+    expect(plan.delta).toBe(0);
+    expect(plan.protein_g).toBe(112);
+    expect(plan.fat_g).toBe(83);
+    expect(plan.carbs_g).toBe(391);
+    expect(plan.weeksToTarget).toBeNull();
+  });
+
+  it('gaining adds the pace in kcal and uses 1.6 g/kg protein', () => {
+    const plan = planGoal({ ...man, goal: 'gain', rate_kg_week: 0.25, target_weight_kg: 85 }, day)!;
+    expect(plan.kcal).toBe(3030); // 2759 + 275
+    expect(plan.protein_g).toBe(128);
+    expect(plan.weeksToTarget).toBe(20);
+  });
+
+  it('a missing goal means maintenance, a missing pace the default one', () => {
+    expect(planGoal({ ...man, goal: null }, day)!.kcal).toBe(2760);
+    expect(planGoal({ ...woman, rate_kg_week: null }, day)!.kcal).toBe(1650);
+  });
+
+  it('caps the pace at 1 % of body weight a week', () => {
+    const plan = planGoal({ ...man, weight_kg: 70, activity: 'very_active', goal: 'lose', rate_kg_week: 0.75 }, day)!;
+    expect(plan.warnings).toEqual(['rate_capped']);
+    expect(plan.rateKgWeek).toBeCloseTo(0.7); // 770 kcal a day
+  });
+
+  it('caps the deficit at 25 % of maintenance and never goes below the floor', () => {
+    // 50 years, 160 cm, 60 kg, sitting: BMR 1189, maintenance 1427, 1 % = 0.6 kg a week
+    const small: Profile = { ...woman, birth_date: '1976-01-01', height_cm: 160, weight_kg: 60, activity: 'sedentary', rate_kg_week: 0.75 };
+    const plan = planGoal(small, day)!;
+    expect(plan.warnings).toEqual(expect.arrayContaining(['rate_capped', 'deficit_capped', 'floor']));
+    expect(plan.kcal).toBe(1200);
+    expect(plan.fat_g).toBe(42); // 0.7 g/kg beats 27 % of 1200 kcal
+    expect(plan.warnings).toContain('low_carbs'); // 98 g
+  });
+
+  it('men never go below 1500 kcal', () => {
+    const plan = planGoal({ ...man, birth_date: '1966-01-01', weight_kg: 70, height_cm: 170, activity: 'sedentary', goal: 'lose', rate_kg_week: 0.5 }, day)!;
+    expect(plan.kcal).toBe(1500);
+    expect(plan.warnings).toContain('floor');
+  });
+
+  it('never plans above maintenance when maintenance is under the floor', () => {
+    const tiny: Profile = { ...woman, birth_date: '1966-01-01', height_cm: 150, weight_kg: 48, activity: 'sedentary' };
+    const plan = planGoal(tiny, day)!;
+    expect(plan.kcal).toBe(Math.round(plan.tdee / 10) * 10);
+    expect(plan.kcal).toBeLessThan(1200);
+  });
+
+  it('does not offer losing to an underweight person or anyone under 18', () => {
+    const thin = planGoal({ ...woman, weight_kg: 48 }, day)!; // BMI 17.6
+    expect(thin.goal).toBe('maintain');
+    expect(thin.warnings).toContain('underweight');
+    const teen = planGoal({ ...woman, birth_date: '2010-01-01' }, day)!;
+    expect(teen.goal).toBe('maintain');
+    expect(teen.warnings).toContain('minor');
+  });
+
+  it('with BMI over 30 protein is for the weight at BMI 25', () => {
+    const plan = planGoal({ ...man, weight_kg: 120, height_cm: 170, goal: 'lose' }, day)!;
+    expect(plan.protein_g).toBe(130); // 1.8 × 72.25 kg, not × 120
+  });
+
   it('needs a complete profile', () => {
-    expect(suggestGoal({ ...profile, weight_kg: null }, '2026-12-04')).toBeNull();
-    expect(suggestGoal(null, '2026-12-04')).toBeNull();
+    expect(planGoal({ ...woman, weight_kg: null }, day)).toBeNull();
+    expect(planGoal(null, day)).toBeNull();
   });
 
   const goal = (id: string, valid_from: string, deleted_at: string | null = null): Goal => ({

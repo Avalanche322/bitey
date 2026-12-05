@@ -8,7 +8,7 @@ import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type Te
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/provider';
-import { dailyGoal, totals } from '@/domain/calc';
+import { dailyGoal, goalOn, totals } from '@/domain/calc';
 import { localDay } from '@/domain/dates';
 import type { Meal } from '@/domain/types';
 import { entriesForDay, goals } from '@/db/queries';
@@ -60,7 +60,10 @@ export default function Home() {
   const barHeight = 62 + inputBarBottom(keyboard, showChat, insets.bottom);
 
   const entries = useData((d) => entriesForDay(d, day), [day]) ?? [];
-  const goal = dailyGoal(useData(goals, []) ?? [], day);
+  const allGoals = useData(goals, []);
+  const goal = dailyGoal(allGoals ?? [], day);
+  // While the default 2000 kcal is in force, point to the personal norm in Settings.
+  const noOwnGoal = allGoals !== undefined && goalOn(allGoals, today) === null;
 
   if (status === 'loading') return null;
   if (status === 'signed_out') return <Redirect href="/login" />;
@@ -94,6 +97,11 @@ export default function Home() {
         <Calendar day={day} today={today} onChange={setDay} />
         <Card style={styles.card}>
           <DaySummary total={totals(entries)} goal={goal} />
+          {noOwnGoal ? (
+            <Pressable onPress={() => router.push('/settings')} accessibilityRole="link" hitSlop={8} style={styles.hint}>
+              <Text style={{ color: t.accent, fontWeight: '600' }}>Розрахуйте свою норму →</Text>
+            </Pressable>
+          ) : null}
         </Card>
         <MealList day={day} entries={entries} onAdd={add} />
       </ScrollView>
@@ -130,4 +138,5 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 4, gap: 16 },
   card: { borderRadius: 20, padding: 20, gap: 12 },
   banner: { borderRadius: 14, padding: 14, gap: 2 },
+  hint: { minHeight: 44, justifyContent: 'center', alignSelf: 'center' },
 });

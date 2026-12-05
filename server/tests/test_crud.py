@@ -114,3 +114,28 @@ def test_log_entries_by_day(client, product):
 def test_log_entry_rejects_unknown_meal(client, product):
     body = _log_entry(product["id"], "2026-12-04", meal="brunch")
     assert client.post("/api/v1/log-entries", json=body).status_code == 422
+
+
+def test_profile_keeps_weight_goal_pace_and_target(client):
+    body = {
+        "sex": "female",
+        "birth_date": "1996-05-01",
+        "height_cm": 165,
+        "weight_kg": 70,
+        "activity": "moderate",
+        "goal": "lose",
+        "rate_kg_week": 0.5,
+        "target_weight_kg": 63,
+    }
+    resp = client.post("/api/v1/profile", json=body)
+    assert resp.status_code == 201, resp.text
+    got = resp.json()
+    assert (got["goal"], got["rate_kg_week"], got["target_weight_kg"]) == ("lose", 0.5, 63)
+    # Profiles written before the weight goal existed stay valid.
+    assert client.post("/api/v1/profile", json={"sex": "male"}).json()["goal"] is None
+
+
+def test_profile_rejects_unknown_goal_and_unsafe_pace(client):
+    assert client.post("/api/v1/profile", json={"goal": "bulk"}).status_code == 422
+    assert client.post("/api/v1/profile", json={"rate_kg_week": 1.5}).status_code == 422
+    assert client.post("/api/v1/profile", json={"target_weight_kg": 0}).status_code == 422

@@ -34,6 +34,17 @@ export function ageOn(birthDate: string, day: string): number {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
 
+/** «15.06.1996» → «1996-06-15», or null if it is not a real past date. */
+export function parseBirthDate(text: string, now: Date = new Date()): string | null {
+  const m = /^(\d{1,2})[.\-/ ](\d{1,2})[.\-/ ](\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(y, mo - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
+  if (y < 1900 || date > now) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 /** Monday of the week that contains `day` (weeks start on Monday in Ukraine and Poland). */
 export function weekStart(day: string): string {
   const weekday = (parseDay(day).getDay() + 6) % 7; // Monday = 0

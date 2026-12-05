@@ -7,6 +7,7 @@ export type LogSource = 'manual' | 'barcode' | 'repeat' | 'voice';
 export type ProductSource = 'manual' | 'off';
 export type Sex = 'male' | 'female';
 export type Activity = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
+export type WeightGoal = 'lose' | 'maintain' | 'gain';
 
 export interface Nutrients {
   kcal: number;
@@ -94,6 +95,9 @@ export interface Profile extends SyncFields {
   height_cm: number | null;
   weight_kg: number | null;
   activity: Activity | null;
+  goal: WeightGoal | null;
+  rate_kg_week: number | null; // kg a week, for lose and gain
+  target_weight_kg: number | null;
 }
 
 export interface TableRows {

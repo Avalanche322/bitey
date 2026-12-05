@@ -4,7 +4,7 @@
  * when storing a snapshot.
  */
 import { ageOn } from './dates';
-import type { Activity, Goal, LogEntry, Nutrients, Per100, Profile, Sex } from './types';
+import type { Activity, Goal, LogEntry, Nutrients, Per100, Profile, Sex, WeightGoal } from './types';
 
 export const ZERO: Nutrients = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: null };
 
@@ -95,31 +95,134 @@ export function bmr(sex: Sex, weightKg: number, heightCm: number, age: number): 
   return 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === 'male' ? 5 : -161);
 }
 
-export const PROTEIN_G_PER_KG = 1.6;
-export const FAT_SHARE = 0.3;
+// ---------- personal norm (docs/adr/0009-calorie-norm.md) ----------
 
-export interface GoalSuggestion {
+/** ~7700 kcal per kg of body fat (Wishnofsky). Overstates long-term loss; fine as a start. */
+export const KCAL_PER_KG = 7700;
+/** Lowest daily norm without medical supervision (NIH/NHLBI 1998). */
+export const KCAL_FLOOR: Record<Sex, number> = { female: 1200, male: 1500 };
+/** Deficit is at most this share of maintenance calories. */
+export const MAX_DEFICIT_SHARE = 0.25;
+/** Pace is at most this share of body weight a week (Helms et al. 2014). */
+export const MAX_WEEKLY_LOSS_SHARE = 0.01;
+/** Default pace when the profile has a goal but no pace yet. */
+export const DEFAULT_RATE: Record<WeightGoal, number> = { lose: 0.5, maintain: 0, gain: 0.25 };
+/** Protein, g per kg of reference weight (ISSN 2017: 1.4–2.0 g/kg). */
+export const PROTEIN_G_PER_KG: Record<WeightGoal, number> = { lose: 1.8, maintain: 1.4, gain: 1.6 };
+/** Fat: a share of calories (AMDR 20–35 %), but not below FAT_MIN_G_PER_KG. */
+export const FAT_SHARE = 0.27;
+export const FAT_MIN_G_PER_KG = 0.7;
+/** Carbohydrates below the RDA (130 g, the brain's glucose need) get a warning. */
+export const CARBS_MIN_G = 130;
+/** Fiber: 14 g per 1000 kcal (IOM adequate intake). */
+export const FIBER_G_PER_1000_KCAL = 14;
+/** BMI thresholds (WHO): below UNDERWEIGHT losing is not offered; above OBESE protein uses
+ * the weight at REFERENCE_BMI, so it is not inflated by fat mass. */
+export const BMI_UNDERWEIGHT = 18.5;
+export const BMI_OBESE = 30;
+export const REFERENCE_BMI = 25;
+export const ADULT_AGE = 18;
+
+/** Why the plan differs from what was asked: shown to the user next to the result. */
+export type PlanWarning =
+  | 'minor' // under 18: the formulas are for adults, only maintenance
+  | 'underweight' // BMI < 18.5: no losing
+  | 'rate_capped' // pace above 1 % of body weight a week
+  | 'deficit_capped' // deficit above 25 % of maintenance
+  | 'floor' // the norm was raised to the safe minimum
+  | 'low_carbs'; // carbohydrates below 130 g
+
+export interface GoalPlan {
+  age: number;
+  bmi: number;
+  bmr: number;
+  tdee: number;
+  goal: WeightGoal; // after the safety rules
+  /** kcal a day below (negative) or above maintenance, after the limits. */
+  delta: number;
+  /** The pace the norm actually gives, kg a week. */
+  rateKgWeek: number;
   kcal: number;
   protein_g: number;
   fat_g: number;
   carbs_g: number;
+  fiber_g: number;
+  /** Weeks to the target weight at this pace, or null without one. */
+  weeksToTarget: number | null;
+  warnings: PlanWarning[];
 }
 
+const round10 = (v: number) => Math.round(v / 10) * 10;
+
 /**
- * Maintenance calories (BMR × activity) and a simple macro split: protein 1.6 g/kg, fat 30 %
- * of calories, the rest carbohydrates. A starting point the user can edit.
- * Returns null while the profile is incomplete.
+ * The daily norm for the profile: Mifflin–St Jeor BMR × activity, minus or plus the pace in
+ * kcal, kept within safe limits, and the Б/Ж/В split for the goal.
+ * Returns null while the profile lacks sex, birth date, height, weight or activity.
  */
-export function suggestGoal(profile: Profile | null, day: string): GoalSuggestion | null {
+export function planGoal(profile: Profile | null, day: string): GoalPlan | null {
   if (!profile) return null;
   const { sex, birth_date, height_cm, weight_kg, activity } = profile;
   if (!sex || !birth_date || !height_cm || !weight_kg || !activity) return null;
 
-  const kcal = Math.round(bmr(sex, weight_kg, height_cm, ageOn(birth_date, day)) * ACTIVITY_FACTOR[activity]);
-  const protein_g = Math.round(PROTEIN_G_PER_KG * weight_kg);
-  const fat_g = Math.round((kcal * FAT_SHARE) / 9);
+  const warnings: PlanWarning[] = [];
+  const age = ageOn(birth_date, day);
+  const heightM = height_cm / 100;
+  const bmi = weight_kg / (heightM * heightM);
+  const base = bmr(sex, weight_kg, height_cm, age);
+  const tdee = base * ACTIVITY_FACTOR[activity];
+
+  let goal: WeightGoal = profile.goal ?? 'maintain';
+  if (goal !== 'maintain' && age < ADULT_AGE) {
+    goal = 'maintain';
+    warnings.push('minor');
+  } else if (goal === 'lose' && bmi < BMI_UNDERWEIGHT) {
+    goal = 'maintain';
+    warnings.push('underweight');
+  }
+
+  let rate = goal === 'maintain' ? 0 : (profile.rate_kg_week ?? DEFAULT_RATE[goal]);
+  if (rate > weight_kg * MAX_WEEKLY_LOSS_SHARE) {
+    rate = weight_kg * MAX_WEEKLY_LOSS_SHARE;
+    warnings.push('rate_capped');
+  }
+  let change = (rate * KCAL_PER_KG) / 7;
+
+  let kcal = tdee;
+  if (goal === 'gain') {
+    kcal = tdee + change;
+  } else if (goal === 'lose') {
+    if (change > tdee * MAX_DEFICIT_SHARE) {
+      change = tdee * MAX_DEFICIT_SHARE;
+      warnings.push('deficit_capped');
+    }
+    // Never below BMR or the absolute minimum, but never above maintenance either.
+    const floor = Math.min(Math.max(base, KCAL_FLOOR[sex]), tdee);
+    kcal = tdee - change;
+    if (kcal < floor) {
+      kcal = floor;
+      warnings.push('floor');
+    }
+  }
+  // The pace comes from the exact norm: rounding to 10 kcal should not move the target date.
+  const delta = goal === 'maintain' ? 0 : kcal - tdee;
+  const rateKgWeek = (Math.abs(delta) * 7) / KCAL_PER_KG;
+  kcal = round10(kcal);
+
+  const refWeight = bmi > BMI_OBESE ? REFERENCE_BMI * heightM * heightM : weight_kg;
+  const protein_g = Math.round(PROTEIN_G_PER_KG[goal] * refWeight);
+  const fat_g = Math.round(Math.max((kcal * FAT_SHARE) / 9, FAT_MIN_G_PER_KG * refWeight));
   const carbs_g = Math.max(0, Math.round((kcal - protein_g * 4 - fat_g * 9) / 4));
-  return { kcal, protein_g, fat_g, carbs_g };
+  if (carbs_g < CARBS_MIN_G) warnings.push('low_carbs');
+  const fiber_g = Math.round((kcal * FIBER_G_PER_1000_KCAL) / 1000);
+
+  const target = profile.target_weight_kg;
+  const toGo = target === null ? 0 : goal === 'lose' ? weight_kg - target : goal === 'gain' ? target - weight_kg : 0;
+  const weeksToTarget = toGo > 0 && rateKgWeek > 0 ? Math.ceil(toGo / rateKgWeek) : null;
+
+  return {
+    age, bmi, bmr: base, tdee, goal, delta, rateKgWeek,
+    kcal, protein_g, fat_g, carbs_g, fiber_g, weeksToTarget, warnings,
+  };
 }
 
 /** The goal in force on a day: the latest one that started on or before it. */

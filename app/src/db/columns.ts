@@ -11,7 +11,8 @@ export const COLUMNS: Record<TableName, readonly string[]> = {
   log_entries: ['day', 'meal', 'product_id', 'recipe_id', 'name_snapshot', 'grams', 'kcal',
     'protein', 'fat', 'carbs', 'fiber', 'source'],
   goals: ['valid_from', 'kcal', 'protein_g', 'fat_g', 'carbs_g'],
-  profile: ['sex', 'birth_date', 'height_cm', 'weight_kg', 'activity'],
+  profile: ['sex', 'birth_date', 'height_cm', 'weight_kg', 'activity', 'goal', 'rate_kg_week',
+    'target_weight_kg'],
 };
 
 export const BOOLEAN_COLUMNS = new Set(['is_favorite']);

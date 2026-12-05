@@ -87,6 +87,12 @@ CREATE TABLE profile (${SYNC},
   weight_kg REAL,
   activity TEXT);
 `,
+  // 2: what the personal calorie norm aims for (docs/adr/0009-calorie-norm.md).
+  `
+ALTER TABLE profile ADD COLUMN goal TEXT;
+ALTER TABLE profile ADD COLUMN rate_kg_week REAL;
+ALTER TABLE profile ADD COLUMN target_weight_kg REAL;
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

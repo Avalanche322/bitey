@@ -19,7 +19,8 @@ export const THEME_LABEL: Record<ThemePreference, string> = {
 };
 
 function apply(pref: ThemePreference) {
-  Appearance.setColorScheme(pref === 'system' ? 'unspecified' : pref);
+  // react-native-web has no setColorScheme: the web preview follows the system theme.
+  Appearance.setColorScheme?.(pref === 'system' ? 'unspecified' : pref);
 }
 
 export async function loadThemePreference(db: Db): Promise<ThemePreference> {

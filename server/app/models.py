@@ -23,6 +23,7 @@ LOG_SOURCES = ("manual", "barcode", "repeat", "voice")
 PRODUCT_SOURCES = ("manual", "off")
 SEXES = ("male", "female")
 ACTIVITY_LEVELS = ("sedentary", "light", "moderate", "active", "very_active")
+WEIGHT_GOALS = ("lose", "maintain", "gain")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -183,6 +184,13 @@ class Profile(SyncMixin, Base):
     __table_args__ = (
         CheckConstraint(f"sex IS NULL OR {_in('sex', SEXES)}", name="sex"),
         CheckConstraint(f"activity IS NULL OR {_in('activity', ACTIVITY_LEVELS)}", name="activity"),
+        CheckConstraint(f"goal IS NULL OR {_in('goal', WEIGHT_GOALS)}", name="goal"),
+        CheckConstraint(
+            "rate_kg_week IS NULL OR (rate_kg_week >= 0 AND rate_kg_week <= 1)", name="rate_kg_week"
+        ),
+        CheckConstraint(
+            "target_weight_kg IS NULL OR target_weight_kg > 0", name="target_weight_kg"
+        ),
     )
 
     sex: Mapped[str | None] = mapped_column(Text)
@@ -190,6 +198,10 @@ class Profile(SyncMixin, Base):
     height_cm: Mapped[float | None] = mapped_column(Float)
     weight_kg: Mapped[float | None] = mapped_column(Float)
     activity: Mapped[str | None] = mapped_column(Text)
+    # What the personal calorie norm aims for (docs/adr/0009-calorie-norm.md).
+    goal: Mapped[str | None] = mapped_column(Text)
+    rate_kg_week: Mapped[float | None] = mapped_column(Float)
+    target_weight_kg: Mapped[float | None] = mapped_column(Float)
 
 
 class CatalogProduct(Base):
