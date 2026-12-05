@@ -8,17 +8,17 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { totals } from '@/domain/calc';
-import { addDays } from '@/domain/dates';
-import { MEALS, type LogEntry, type Meal } from '@/domain/types';
-import { copyMeal } from '@/db/queries';
-import { softDelete } from '@/db/repo';
-import { useDb } from '@/features/hooks';
-import { choose } from '@/ui/choose';
-import { grams, kcal, MEAL_LABEL } from '@/ui/format';
-import { Icon, type IconName } from '@/ui/icon';
-import { Card, Separator } from '@/ui/kit';
-import { TOUCH, useTheme } from '@/ui/theme';
+import { totals } from '@/shared/domain/calc';
+import { addDays } from '@/shared/domain/dates';
+import { MEALS, type LogEntry, type Meal } from '@/shared/domain/types';
+import { copyMeal } from '@/shared/db/queries';
+import { softDelete } from '@/shared/db/repo';
+import { useDb } from '@/shared/db/hooks';
+import { choose } from '@/shared/ui/choose';
+import { grams, kcal, MEAL_LABEL } from '@/shared/ui/format';
+import { Icon, type IconName } from '@/shared/ui/icon';
+import { Card, Separator } from '@/shared/ui/kit';
+import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 const MEAL_ICON: Record<Meal, { name: IconName; glyph: string }> = {
   breakfast: { name: 'sunrise', glyph: '◒' },

@@ -34,8 +34,8 @@
 
 Drizzle для expo-sqlite зараз ставиться тільки з RC-версій (`drizzle-orm@rc`) і потребує налаштувань Babel та Metro для `.sql`. Prisma для React Native — окремий нативний модуль, якого немає в Expo Go, а розробка йде саме в Expo Go. Тому локальна БД працює на чистому `expo-sqlite`:
 
-- схема та міграції — `app/src/db/schema.ts` (масив SQL, номер застосованої міграції в `PRAGMA user_version`);
-- доступ — вузький інтерфейс `Db` (`app/src/db/db.ts`) і загальний репозиторій `app/src/db/repo.ts`;
+- схема та міграції — `app/src/shared/db/schema.ts` (масив SQL, номер застосованої міграції в `PRAGMA user_version`);
+- доступ — вузький інтерфейс `Db` (`app/src/shared/db/db.ts`) і загальний репозиторій `app/src/shared/db/repo.ts`;
 - юніт-тести ганяють той самий код на вбудованому SQLite з Node (`node:sqlite`).
 
 Якщо ORM знадобиться, Drizzle лишається першим кандидатом: доменний код від нього не залежить.

@@ -1,6 +1,6 @@
 /** What the ☰ menu needs to know: is sync in trouble, and a short reason. */
-import { useAuth } from '@/auth/provider';
-import { useSync } from '@/sync/provider';
+import { useAuth } from '@/features/auth/provider';
+import { useSync } from '@/features/sync/provider';
 
 export function useSyncProblem(): string | null {
   const { status } = useAuth();

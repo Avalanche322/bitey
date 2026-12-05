@@ -2,13 +2,13 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { useColorScheme } from 'react-native';
 
-import { AuthProvider } from '@/auth/provider';
-import type { Db } from '@/db/db';
-import { migrate } from '@/db/schema';
-import { DraftProvider } from '@/features/draft';
-import { SyncProvider } from '@/sync/provider';
-import { restoreTheme } from '@/ui/theme-preference';
-import { useTheme } from '@/ui/theme';
+import { AuthProvider } from '@/features/auth/provider';
+import type { Db } from '@/shared/db/db';
+import { migrate } from '@/shared/db/schema';
+import { DraftProvider } from '@/shared/lib/draft';
+import { SyncProvider } from '@/features/sync/provider';
+import { restoreTheme } from '@/shared/ui/theme-preference';
+import { useTheme } from '@/shared/ui/theme';
 
 async function init(db: SQLiteDatabase) {
   await migrate(db as unknown as Db);

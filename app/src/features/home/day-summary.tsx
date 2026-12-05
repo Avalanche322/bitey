@@ -2,10 +2,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import type { DayGoal } from '@/domain/calc';
-import { kcal } from '@/ui/format';
-import { ProgressBar } from '@/ui/kit';
-import { useTheme } from '@/ui/theme';
+import type { DayGoal } from '@/shared/domain/calc';
+import { kcal } from '@/shared/ui/format';
+import { ProgressBar } from '@/shared/ui/kit';
+import { useTheme } from '@/shared/ui/theme';
 
 type Totals = { kcal: number; protein: number; fat: number; carbs: number };
 

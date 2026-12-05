@@ -10,10 +10,10 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuth } from '@/auth/provider';
-import { Icon, type IconName } from '@/ui/icon';
-import { useTheme } from '@/ui/theme';
-import { THEME_LABEL, useThemePreference, type ThemePreference } from '@/ui/theme-preference';
+import { useAuth } from '@/features/auth/provider';
+import { Icon, type IconName } from '@/shared/ui/icon';
+import { useTheme } from '@/shared/ui/theme';
+import { THEME_LABEL, useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
 
 import { useSyncProblem } from './menu-state';
 

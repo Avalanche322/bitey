@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
-import { TOUCH, useTheme } from '@/ui/theme';
+import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 const LINE = 18; // line length
 const GAP = 6; // distance between lines

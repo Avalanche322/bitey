@@ -6,19 +6,19 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
-import type { CatalogProduct } from '@/api/client';
-import { forGrams, sum } from '@/domain/calc';
-import { mealForTime } from '@/domain/dates';
-import { amountInGrams, mealFromText, type PhraseItem } from '@/domain/parse';
-import type { LogSource, Meal } from '@/domain/types';
-import { foodById, logItems, searchMine, type Food } from '@/db/queries';
-import { newId } from '@/db/ids';
-import { useDraft } from '@/features/draft';
-import { useDb } from '@/features/hooks';
-import { amountFor, fromServer, resolveItems } from '@/features/phrase';
-import { adoptCatalog } from '@/features/save-food';
-import { useSync } from '@/sync/provider';
-import { kcal, MEAL_LABEL } from '@/ui/format';
+import type { CatalogProduct } from '@/shared/api/client';
+import { forGrams, sum } from '@/shared/domain/calc';
+import { mealForTime } from '@/shared/domain/dates';
+import { amountInGrams, mealFromText, type PhraseItem } from '@/shared/domain/parse';
+import type { LogSource, Meal } from '@/shared/domain/types';
+import { foodById, logItems, searchMine, type Food } from '@/shared/db/queries';
+import { newId } from '@/shared/db/ids';
+import { useDraft } from '@/shared/lib/draft';
+import { useDb } from '@/shared/db/hooks';
+import { amountFor, fromServer, resolveItems } from './phrase';
+import { adoptCatalog } from '@/features/foods/save-food';
+import { useSync } from '@/features/sync/provider';
+import { kcal, MEAL_LABEL } from '@/shared/ui/format';
 
 export interface ChatItem {
   key: string;

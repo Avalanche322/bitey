@@ -70,7 +70,7 @@
 
 ### Уточнення після реалізації
 
-- Код: сервер — `app/modules/auth/` (`service.py`, `router.py`, `deps.py` з `CurrentUser`), `app/cli.py`; застосунок — `src/auth/`, екран `src/app/login.tsx`.
+- Код: сервер — `app/modules/auth/` (`service.py`, `router.py`, `deps.py` з `CurrentUser`), `app/cli.py`; застосунок — `src/features/auth/`, екран `src/features/auth/login-screen.tsx`.
 - Ліміт спроб: 10 на хвилину окремо на логін і на адресу клієнта (`AUTH_ATTEMPTS_PER_MINUTE`), перевищення — `429` з `Retry-After`.
 - `last_used_at` і продовження терміну записуються не частіше разу на годину.
 - Після входу застосунок одразу синхронізується; якщо з сервера прийшов профіль, крок «Профіль і норма» пропускається.

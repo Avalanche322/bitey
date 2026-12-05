@@ -2,10 +2,10 @@
 import { Stack } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
-import { Icon } from '@/ui/icon';
-import { TOUCH, useTheme } from '@/ui/theme';
+import { Icon } from '@/shared/ui/icon';
+import { TOUCH, useTheme } from '@/shared/ui/theme';
 
-import { Logo } from './logo';
+import { Logo } from '@/shared/ui/logo';
 import { useSyncProblem } from './menu-state';
 
 export function HeaderMenu({ onOpen }: { onOpen: () => void }) {

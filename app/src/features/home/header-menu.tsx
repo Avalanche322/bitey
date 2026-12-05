@@ -5,7 +5,7 @@
 import { Stack } from 'expo-router';
 
 import { Burger } from './burger';
-import { Logo } from './logo';
+import { Logo } from '@/shared/ui/logo';
 import { useSyncProblem } from './menu-state';
 
 export function HeaderMenu({ open, onToggle }: { open: boolean; onToggle: () => void }) {

@@ -21,12 +21,12 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
-import { forGrams } from '@/domain/calc';
-import { openCatalog, scanInto } from '@/features/catalog-view';
-import { choose } from '@/ui/choose';
-import { grams, kcal, MEAL_LABEL, parseNumber } from '@/ui/format';
-import { Icon } from '@/ui/icon';
-import { TOUCH, useTheme } from '@/ui/theme';
+import { forGrams } from '@/shared/domain/calc';
+import { openCatalog, scanInto } from '@/features/catalog/catalog-view';
+import { choose } from '@/shared/ui/choose';
+import { grams, kcal, MEAL_LABEL, parseNumber } from '@/shared/ui/format';
+import { Icon } from '@/shared/ui/icon';
+import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
 

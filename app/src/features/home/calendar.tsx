@@ -6,8 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
-import { addDays, parseDay, weekOf, weekStart } from '@/domain/dates';
-import { TOUCH, useTheme } from '@/ui/theme';
+import { addDays, parseDay, weekOf, weekStart } from '@/shared/domain/dates';
+import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const WEEKS_BACK = 104; // two years of history

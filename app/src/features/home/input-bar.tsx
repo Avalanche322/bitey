@@ -10,8 +10,8 @@ import { useEffect, useState, type Ref } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/ui/icon';
-import { useTheme } from '@/ui/theme';
+import { Icon } from '@/shared/ui/icon';
+import { useTheme } from '@/shared/ui/theme';
 
 export const INPUT_BAR_HEIGHT = 76;
 

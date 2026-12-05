@@ -18,8 +18,8 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 
 Ключові рішення:
 - **Офлайн-синхронізація:** телефон працює з локальною SQLite. Записи мають клієнтські UUID, `updated_at`, `deleted_at` (м'яке видалення) та серверний монотонний `server_seq`. Синхронізація: `push` локальних змін, потім `pull` після курсора. Конфлікти вирішуються за принципом last-write-wins по `updated_at`.
-- **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
-- **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, голос, штрихкод, картка продукту з OFF. Фразу розбирає LLM на сервері (`/parse`); без сервера — детермінований парсер (`domain/parse.ts`). Голос сервер перетворює на текст (`/transcribe`, Whisper), далі той самий шлях. LLM лише ділить фразу на продукти й кількості; пошук у моєму каталозі й грами рахує застосунок (`features/phrase.ts`) — [ADR 0008](adr/0008-local-llm-and-whisper.md). Інші екрани передають обраний продукт у чат через `features/draft.tsx`. Нічого не записується без «Записати».
+- **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/shared/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
+- **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, голос, штрихкод, картка продукту з OFF. Фразу розбирає LLM на сервері (`/parse`); без сервера — детермінований парсер (`shared/domain/parse.ts`). Голос сервер перетворює на текст (`/transcribe`, Whisper), далі той самий шлях. LLM лише ділить фразу на продукти й кількості; пошук у моєму каталозі й грами рахує застосунок (`features/chat/phrase.ts`) — [ADR 0008](adr/0008-local-llm-and-whisper.md). Інші екрани передають обраний продукт у чат через `shared/lib/draft.tsx`. Нічого не записується без «Записати».
 - **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає. Адреса сервера вшита в збірку застосунку, підключення автоматичне.
 - **Акаунти:** логін і пароль, сесійний токен у Keychain, усі дані прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)).
 
@@ -88,10 +88,10 @@ flowchart LR
 flowchart TB
   subgraph App["app/src"]
     UI["features/*<br/>Головний екран · Чат додавання · Меню ☰ ·<br/>Мої продукти · Налаштування"]
-    Domain["domain/<br/>calc.ts · goals.ts · types"]
-    Repo["db/<br/>SQL-схема + репозиторії"]
-    Sync["sync/<br/>dirty-рядки · push/pull · курсор"]
-    Client["api/<br/>типізований клієнт з OpenAPI"]
+    Domain["shared/domain/<br/>calc · dates · parse · types"]
+    Repo["shared/db/<br/>SQL-схема + репозиторії"]
+    Sync["shared/sync/ + features/sync/<br/>dirty-рядки · push/pull · курсор"]
+    Client["shared/api/<br/>типізований клієнт"]
     UI --> Domain
     UI --> Repo
     Repo --> Sync
@@ -333,7 +333,15 @@ traking-calories/
 │                               app/modules/{auth,foods,log,sync,catalog,ai}, alembic/,
 │                               tests/<модуль>/, tools/ (бенчмарк, не в образі)
 ├─ app/                         Expo (TypeScript, expo-router)
-│  └─ src/{domain,db,sync,api,features,ui}
+│  └─ src/{app (лише маршрути), features/<фіча>, shared/{api,db,domain,lib,sync,ui}}
 └─ openapi.json → app/src/api/schema.d.ts (openapi-typescript)
 ```
 
+
+## Структура застосунку
+
+- `src/app/` — лише маршрути expo-router: кожен файл реекспортує екран своєї фічі (`export { default } from '@/features/foods/add-screen'`), `_layout.tsx` складає провайдери й стек.
+- `src/features/<фіча>/` — екрани, компоненти й хуки однієї фічі: `auth` (вхід, сесія), `sync` (провайдер синхронізації), `catalog` (сторінка OFF, сканер), `foods` (мої продукти, страви, додавання), `chat` (чат додавання, розбір фрази), `log` (запис журналу), `settings` (профіль, норма), `home` (головний екран, календар, меню).
+- `src/shared/` — те, що не належить жодній фічі: `api` (клієнт сервера), `db` (SQLite: схема, репозиторій, запити, хуки `useDb`/`useData`), `domain` (розрахунки, дати, розбір фраз), `sync` (рушій push/pull без React), `ui` (кіт компонентів, тема, лого), `lib` (навігація, чернетка запису).
+- Правила перевіряє `src/structure.test.ts`: `shared/` не імпортує фічі й маршрути; фіча бере лише `shared/` і фічі раніше в порядку `auth → sync → catalog → foods → chat → log → settings → home`, тож циклів між фічами немає.
+- Імпорти між папками — через `@/…`, усередині однієї папки — `./…`.

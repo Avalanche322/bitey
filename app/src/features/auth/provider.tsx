@@ -1,0 +1,90 @@
+/**
+ * Who is signed in. `expired` means the server refused the saved session: the app keeps
+ * working offline with the local data and asks to sign in again (docs/adr/0007).
+ */
+import Constants from 'expo-constants';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { createApi, type Account, type Api } from '@/shared/api/client';
+import { useDb } from '@/shared/db/hooks';
+
+import { loadAccount } from './account';
+import { dropToken, endSession, firstSync, startSession, type SignInMode } from './session';
+import { deviceTokenStore, SERVER_URL } from './storage';
+
+export type AuthStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired';
+
+interface AuthState {
+  status: AuthStatus;
+  account: Account | null;
+  /** Client with the session token; null when there is no valid session. */
+  api: Api | null;
+  signIn(mode: SignInMode, username: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+const tokens = deviceTokenStore();
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const db = useDb();
+  const [status, setStatus] = useState<AuthStatus>('loading');
+  const [account, setAccount] = useState<Account | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const [saved, savedToken] = await Promise.all([loadAccount(db), tokens.get()]);
+      setAccount(saved);
+      setToken(savedToken);
+      setStatus(!saved ? 'signed_out' : savedToken ? 'signed_in' : 'expired');
+    })();
+  }, [db]);
+
+  /** The server refused `refused`. A late 401 for an older session must not end a newer one. */
+  const expire = useCallback(async (refused: string) => {
+    if ((await tokens.get()) !== refused) return;
+    await dropToken(tokens);
+    setToken(null);
+    setStatus('expired');
+  }, []);
+
+  const api = useMemo(
+    () => (token ? createApi({ baseUrl: SERVER_URL, token, onUnauthorized: () => expire(token) }) : null),
+    [token, expire],
+  );
+
+  const signIn = useCallback(
+    async (mode: SignInMode, username: string, password: string) => {
+      if (!SERVER_URL) throw new Error('Адреса сервера не задана: EXPO_PUBLIC_SERVER_URL у app/.env');
+      const open = createApi({ baseUrl: SERVER_URL, token: null });
+      const device = Constants.deviceName ?? undefined; // shown in the server's session list
+      const resp = await (mode === 'login' ? open.login : open.register)(username, password, device);
+      await startSession(db, tokens, resp);
+      await firstSync(db, createApi({ baseUrl: SERVER_URL, token: resp.token }));
+      setToken(resp.token);
+      setAccount(resp.user);
+      setStatus('signed_in');
+    },
+    [db],
+  );
+
+  const signOut = useCallback(async () => {
+    await endSession(db, tokens, api);
+    setToken(null);
+    setAccount(null);
+    setStatus('signed_out');
+  }, [db, api]);
+
+  const value = useMemo(
+    () => ({ status, account, api, signIn, signOut }),
+    [status, account, api, signIn, signOut],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth outside AuthProvider');
+  return ctx;
+}
