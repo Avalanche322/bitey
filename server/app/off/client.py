@@ -16,13 +16,13 @@ from typing import Any
 import httpx
 
 from app.config import Settings, get_settings
-from app.off.mapper import EU_COUNTRIES
 from app.off.ratelimit import TokenBucket
 
 log = logging.getLogger(__name__)
 
-# Country filter for search: Poland, Ukraine, then the rest of the EU (ranked in mapper.py).
-SEARCH_COUNTRIES = ("en:poland", "en:ukraine", *sorted(EU_COUNTRIES - {"en:poland"}))
+# Name search finds products sold in Poland only, where I shop (2026-12-05). A barcode is
+# looked up whatever the country: the product is in my hands.
+SEARCH_COUNTRIES = ("en:poland",)
 
 SEARCH_FIELDS = (
     "code,product_name,product_name_pl,product_name_uk,product_name_en,brands,countries,"

@@ -73,12 +73,12 @@ SCHEMA: dict[str, Any] = {
 
 # Rules come from the Phase 6 benchmark: each line fixes a mistake the models made.
 SYSTEM = """You split a Ukrainian food diary phrase into foods. Reply with JSON only.
-- items: one per food. Whatever comes after «з», «із», «зі» is a separate food: «кава з молоком» → кава, молоко; «тости з маслом» → тост, масло; «канапка з сиром» → канапка, сир. But a food with its describing words is one: «йогурт грецький», «хліб житній», «куряча грудка», «сир кисломолочний». Words naming the meal («на обід», «снідала», «перекус») are not foods.
-- food: the food name in Ukrainian, nominative case, singular, lower case («яйця» → «яйце», «вівсянкою» → «вівсянка», «курячої грудки» → «куряча грудка»).
-- qty: the number said, digits or words («два» → 2, «пів» → 0.5, «півтора» → 1.5, «сто п'ятдесят» → 150), or null if none. The number may come after the unit: «грам сто п'ятдесят» → 150 g. «50 грам» is 50, not 0.5.
+- items: one per food. Whatever comes after «з», «із», «зі» is a separate food: «кава з молоком» → кава, молоко; «тости з маслом» → тост, масло; «канапка з сиром» → канапка, сир. But a food with its describing words is one: «йогурт грецький», «хліб житній», «куряча грудка», «сир кисломолочний». Words naming the meal («на обід», «снідала», «перекус») are not foods. A dish described by what it was made of is not a food itself, only its parts are: «яєчня: півтора яйця, ковбаса 25 грам» → яйце, ковбаса (no яєчня). Each food once: one item per food that was said.
+- food: the food name in Ukrainian, nominative case, singular, lower case («яйця» → «яйце», «вівсянкою» → «вівсянка», «курячої грудки» → «куряча грудка», «ковбасою із курки» → «ковбаса з курки»). Keep the word that was said, only change its ending: «печериці» stays «печериці». A brand or maker said with a food stays in its name, after the food: «дві сосиски від Кракуса» → «сосиска кракус», «йогурт Данон» → «йогурт данон».
+- qty: the number said, digits or words («два» → 2, «пів» → 0.5, «півтора» → 1.5, «сто п'ятдесят» → 150), or null if none. The number may come after the unit: «грам сто п'ятдесят» → 150 g. «50 грам» is 50, not 0.5. A number with a unit belongs to the food named just before it: «ковбаса, 25 грам, печериці 35 грам» → ковбаса 25 g, печериці 35 g; «тостовий хліб та ковбаса куряча 14 грам» → хліб with no number, ковбаса куряча 14 g.
 - unit: g, kg, ml, l, pcs (pieces, «шт», counted things like яйця or банани), portion, or null.
-- portion: a named portion (склянка, тарілка, ложка, чашка, шматок, скибка, жменя) in nominative; then unit is portion and qty is 1 unless another number is said («тарілку борщу» → food борщ, qty 1, portion тарілка; «склянка молока» → food молоко, portion склянка). «ложка меду» is a portion, not ml. Otherwise portion is null.
-- grams_each: your estimate of the weight in grams of one piece or one portion as usually eaten in Ukraine: тост 30, скибка хліба 30, яйце 55, канапка 60, банан 120, яблуко 180, котлета 100, склянка 250, тарілка борщу 300, ложка меду 10. For a food added to another one, the amount added: масло на тост 5, молоко в каву 30. Give it for every food whose unit is pcs, portion or null, also when no number was said («бульдак» → 100, «масло» with тости → 15). Null only when unit is g, kg, ml or l.
+- portion: a named portion (склянка, тарілка, ложка, чашка, шматок, скибка (also misheard as «скипка», «скіпка»), жменя) in nominative; then unit is portion and qty is 1 unless another number is said («тарілку борщу» → food борщ, qty 1, portion тарілка; «склянка молока» → food молоко, portion склянка). «ложка меду» is a portion, not ml. Otherwise portion is null.
+- grams_each: your estimate of the weight in grams of one piece or one portion as usually eaten in Ukraine: тост 30, скибка хліба 30, тостовий хліб 30, яйце 55, сосиска 45, канапка 60, банан 120, яблуко 180, котлета 100, склянка 250, тарілка борщу 300, ложка меду 10. For a food added to another one, the amount added: масло на тост 5, молоко в каву 30. Give it for every food whose unit is pcs, portion or null, also when no number was said («бульдак» → 100, «масло» with тости → 15). Null only when unit is g, kg, ml or l.
 - Ignore filler words («ну», «е-е», «десь», «приблизно», «такий»). Never add a food that was not said."""
 
 
@@ -97,9 +97,15 @@ def normalize(text: str) -> str:
 _UNIT_WORD = re.compile(r"^(грам\w*|гр|г|кілограм\w*|кг|мілілітр\w*|мл|літр\w*|л)\.?$")
 
 
+# A portion word the model sometimes lists as a food («хліб, одна скипка» → хліб, скипка).
+_PORTION_WORD = re.compile(
+    r"^(скибк\w*|скипк\w*|скіпк\w*|шматок|шматк\w*|склянк\w*|тарілк\w*|ложк\w*|чашк\w*|жмен\w*)$"
+)
+
+
 def merge_stray_units(items: list[ParsedItem]) -> list[ParsedItem]:
-    """«йогурт, грам сто п'ятдесят» sometimes comes back as foods «йогурт» and «грам» (150 g):
-    the amount belongs to the food before it."""
+    """«йогурт, грам сто п'ятдесят» sometimes comes back as foods «йогурт» and «грам» (150 g),
+    «хліб, одна скипка» as «хліб» and «скипка»: the amount belongs to the food before it."""
     merged: list[ParsedItem] = []
     for item in items:
         prev = merged[-1] if merged else None
@@ -112,6 +118,18 @@ def merge_stray_units(items: list[ParsedItem]) -> list[ParsedItem]:
             merged[-1] = prev.model_copy(
                 update={"qty": item.qty, "unit": item.unit, "portion": None, "grams_each": None}
             )
+        elif _PORTION_WORD.match(item.food.strip()) and prev and prev.qty is None:
+            portion = "скибка" if item.food.strip()[:3] in ("ски", "скі") else item.food.strip()
+            merged[-1] = prev.model_copy(
+                update={
+                    "qty": item.qty or 1,
+                    "unit": "portion",
+                    "portion": portion,
+                    "grams_each": item.grams_each,
+                }
+            )
+        elif _PORTION_WORD.match(item.food.strip()):
+            continue  # a portion of nothing said: drop it rather than search for «скипка»
         else:
             merged.append(item)
     return merged
@@ -129,7 +147,7 @@ class LlmClient:
             "think": False,
             "format": SCHEMA,
             "keep_alive": -1,  # stay in memory: loading takes ~30 s on this CPU
-            "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 400},
+            "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 800},
             "messages": [
                 {"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"Фраза: {normalize(text)}"},

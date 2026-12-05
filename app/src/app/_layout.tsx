@@ -28,7 +28,9 @@ export default function RootLayout() {
               <Stack screenOptions={{ headerBackTitle: 'Назад', headerTintColor: t.accent, contentStyle: { backgroundColor: t.bg } }}>
                 <Stack.Screen name="index" options={{ title: 'Bitey', headerShadowVisible: false }} />
                 <Stack.Screen name="scanner" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+                <Stack.Screen name="add" options={{ title: 'Додати' }} />
                 <Stack.Screen name="product" options={{ title: 'Продукт' }} />
+                <Stack.Screen name="catalog" options={{ title: 'Open Food Facts' }} />
                 <Stack.Screen name="recipe" options={{ title: 'Страва' }} />
                 <Stack.Screen name="mine" options={{ title: 'Мої продукти й страви' }} />
                 <Stack.Screen name="settings" options={{ title: 'Налаштування' }} />

@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 
 import { forGrams } from '@/domain/calc';
+import { openCatalog, scanInto } from '@/features/catalog-view';
 import { choose } from '@/ui/choose';
 import { grams, kcal, MEAL_LABEL, parseNumber } from '@/ui/format';
 import { Icon } from '@/ui/icon';
@@ -60,8 +61,6 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
   const edit = () => {
     if (reply.saved) return;
     choose(i.food!.name, [
-      ...(i.offer ? [{ label: 'Інші варіанти', run: () => chat.showOptions(reply.id, i.key) }] : []),
-      ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
       {
         label: 'Змінити грами',
         run: () =>
@@ -77,6 +76,13 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
             'decimal-pad',
           ),
       },
+      ...(i.offer
+        ? [
+            { label: 'Подивитися продукт', run: () => openCatalog(i.offer!) },
+            { label: 'Інші варіанти', run: () => chat.showOptions(reply.id, i.key) },
+          ]
+        : []),
+      ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
       { label: 'Прибрати', destructive: true, run: () => chat.remove(reply.id, i.key) },
     ]);
   };
@@ -162,7 +168,8 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
       {m.catalog.slice(0, 8).map((p) => (
         <Pressable
           key={p.code}
-          onPress={() => chat.pickCatalog(m.replyId, m.itemKey, p, item.item)}
+          // The product's page first: photo, brand, values, to be sure it is this one.
+          onPress={() => openCatalog(p, () => chat.pickCatalog(m.replyId, m.itemKey, p, item.item))}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
@@ -175,10 +182,42 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
       ))}
       {!m.loading && !m.mine.length && !m.catalog.length ? <Text style={{ color: t.muted }}>Нічого не знайдено</Text> : null}
       {m.error ? <Text style={{ color: t.warn, fontSize: 13 }}>{m.error}</Text> : null}
+      {/* Find it myself first: other words, a brand, or the barcode on the pack. */}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable
+          onPress={() =>
+            Alert.prompt(
+              'Що шукати?',
+              'Інша назва або бренд, напр. «parówki krakus»',
+              (text) => {
+                const q = (text ?? '').trim();
+                if (q) void chat.search(m.replyId, m.itemKey, q, false);
+              },
+              'plain-text',
+              m.query,
+            )
+          }
+          style={({ pressed }) => [styles.action, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name="magnifyingglass" glyph="⌕" size={16} color={t.accent} />
+          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Шукати інакше</Text>
+        </Pressable>
+        <Pressable
+          onPress={() =>
+            scanInto((found) =>
+              found.food
+                ? void chat.pick(m.replyId, m.itemKey, found.food, item.item)
+                : void chat.pickCatalog(m.replyId, m.itemKey, found.catalog, item.item),
+            )
+          }
+          style={({ pressed }) => [styles.action, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name="barcode.viewfinder" glyph="▥" size={16} color={t.accent} />
+          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Сканувати</Text>
+        </Pressable>
+      </View>
       <Pressable
         onPress={() => router.push({ pathname: '/product', params: { name: m.query, add: '1' } })}
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-        <Text style={{ color: t.accent, fontSize: 16, fontWeight: '600' }}>Створити свій продукт</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>Немає ніде — створити свій продукт</Text>
       </Pressable>
     </Bubble>
   );
@@ -335,6 +374,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingVertical: 6 },
   sep: { height: StyleSheet.hairlineWidth },
+  action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: TOUCH, borderRadius: 12, borderWidth: 1 },
   confirm: { borderRadius: 14, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 },
 });

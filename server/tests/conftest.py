@@ -23,10 +23,17 @@ if not TEST_DATABASE_URL:
 
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
-from app.config import get_settings  # noqa: E402  (env must be set first)
+from app.config import get_settings  # noqa: E402
 from app.db.session import get_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.models import SYNC_MODELS, AiRequest, AuthSession, CatalogProduct, CatalogQuery, User  # noqa: E402
+from app.models import (  # noqa: E402
+    SYNC_MODELS,
+    AiRequest,
+    AuthSession,
+    CatalogProduct,
+    CatalogQuery,
+    User,
+)
 from app.off.client import OffClient, get_off_client  # noqa: E402
 from app.services.auth import AttemptLimiter, get_attempt_limiter  # noqa: E402
 
@@ -51,7 +58,10 @@ def _migrated_database() -> Iterator[None]:
 def _clean_tables() -> Iterator[None]:
     yield
     names = [m.__tablename__ for m in SYNC_MODELS]  # type: ignore[attr-defined]
-    names += [CatalogProduct.__tablename__, CatalogQuery.__tablename__]
+    names += [
+        CatalogProduct.__tablename__,
+        CatalogQuery.__tablename__,
+    ]
     names += [AiRequest.__tablename__, AuthSession.__tablename__, User.__tablename__]
     with get_engine().begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(names)}"))

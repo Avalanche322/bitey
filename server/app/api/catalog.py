@@ -20,7 +20,7 @@ def search(
     q: str = Query(min_length=1, max_length=100, description="Product name or brand"),
     limit: int = Query(default=20, ge=1, le=50),
 ) -> Any:
-    """Search Open Food Facts (Poland → Ukraine → EU), cached on the server."""
+    """Search Open Food Facts for products sold in Poland, cached on the server."""
     return catalog.search(session, user.id, off, q, limit)
 
 

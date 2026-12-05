@@ -30,14 +30,15 @@ def _mock_product(off, code=LACIATE, status=200):
 # ---------- search ----------
 
 
-def test_search_ranks_poland_ukraine_eu_and_skips_unusable(client, off):
-    _mock_search(off)
+def test_search_shows_polish_products_only_and_skips_unusable(client, off):
+    route = _mock_search(off)
     body = client.get("/api/v1/catalog/search", params={"q": "Mleko"}).json()
 
+    assert route.calls[0].request.url.params["q"].endswith('countries:("en:poland")')
     assert body["source"] == "off" and body["off_available"] is True
     codes = [i["code"] for i in body["items"]]
-    # PL (in OFF order), then UA, then DE; the product without energy value is dropped.
-    assert codes == ["5900120010727", "5900512901954", "4820217631783", "4000000000001"]
+    # Polish ones in OFF order; Ukrainian and German milk and the one without energy are not.
+    assert codes == ["5900120010727", "5900512901954"]
     assert body["items"][0]["brand"] == "Łowicz"
 
 
@@ -70,10 +71,11 @@ def test_search_falls_back_to_cache_when_off_is_down(client, off):
 
     off.routes.clear()
     _mock_search(off, status=503)
-    body = client.get("/api/v1/catalog/search", params={"q": "молоко"}).json()
+    body = client.get("/api/v1/catalog/search", params={"q": "mlek"}).json()
 
     assert body["source"] == "cache" and body["off_available"] is False
-    assert [i["code"] for i in body["items"]] == ["4820217631783"]  # Cyrillic trigram match
+    # Polish products only, though the Ukrainian milk is cached too.
+    assert {i["code"] for i in body["items"]} == {"5900120010727", "5900512901954"}
 
 
 def test_cyrillic_query_with_few_hits_is_also_searched_in_latin(client, off):
@@ -89,14 +91,23 @@ def test_cyrillic_query_with_few_hits_is_also_searched_in_latin(client, off):
     found = client.get("/api/v1/catalog/search", params={"q": "Бульдак"}).json()
 
     assert route.call_count == 2
-    assert found["source"] == "off" and len(found["items"]) == 4
+    assert found["source"] == "off" and len(found["items"]) == 2
+
+
+def test_short_beginnings_are_not_spelled_in_latin(client, off):
+    route = _mock_search(off, status=200)
+    route.mock(return_value=httpx.Response(200, json={"hits": []}))
+    client.get("/api/v1/catalog/search", params={"q": "пе"})
+    client.get("/api/v1/catalog/search", params={"q": "печ"})
+    sent = [c.request.url.params["q"].split(" countries")[0] for c in route.calls]
+    assert sent == ["пе", "печ"]  # no «pe», «pech»
 
 
 def test_cyrillic_query_with_enough_hits_skips_latin(client, off):
     body = load_fixture("off_search_milk.json")
     many = [{**body["hits"][2], "code": f"59000000001{i:02d}"} for i in range(6)]
     route = off.get(SEARCH_URL).mock(return_value=httpx.Response(200, json={"hits": many}))
-    client.get("/api/v1/catalog/search", params={"q": "молоко"})
+    client.get("/api/v1/catalog/search", params={"q": "квасоля"})
     assert route.call_count == 1
 
 

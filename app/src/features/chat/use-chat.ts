@@ -1,7 +1,7 @@
 /**
  * The add chat: the user describes food in words, the app answers with what it understood
  * (my foods, grams, kcal) and logs it once confirmed. The server's LLM splits the phrase into
- * foods; when the server is out of reach or too slow, the app's own parser does. Speech goes
+ * foods; the app's own parser is switched off for now (see `split`). Speech goes
  * to the server's Whisper first and then the same way as typed text.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CatalogProduct } from '@/api/client';
 import { forGrams, sum } from '@/domain/calc';
 import { mealForTime } from '@/domain/dates';
-import { amountInGrams, mealFromText, parsePhrase, type PhraseItem } from '@/domain/parse';
+import { amountInGrams, mealFromText, type PhraseItem } from '@/domain/parse';
 import type { LogSource, Meal } from '@/domain/types';
 import { foodById, logItems, searchMine, type Food } from '@/db/queries';
 import { newId } from '@/db/ids';
@@ -74,6 +74,15 @@ const withoutExchange = (list: readonly Message[], userId: string) => {
   return list.filter((m) => !gone.has(m.id));
 };
 
+/** The items with the one under `key` changed (or removed, when `change` gives null). */
+export function changeItem(items: readonly ChatItem[], key: string, change: (i: ChatItem) => ChatItem | null): ChatItem[] {
+  return items.flatMap((i) => {
+    if (i.key !== key) return [i];
+    const changed = change(i);
+    return changed ? [changed] : [];
+  });
+}
+
 export function itemsTotal(items: readonly ChatItem[]) {
   return sum(items.filter((i) => i.food).map((i) => forGrams(i.food!.per100, i.grams)));
 }
@@ -114,17 +123,19 @@ export function useChat(day: string) {
     (replyId: string, key: string, change: (i: ChatItem) => ChatItem | null) =>
       patch(replyId, (m) =>
         m.from === 'bot' && m.kind === 'items'
-          ? { ...m, items: m.items.map(change).filter((i): i is ChatItem => i !== null) }
+          ? { ...m, items: changeItem(m.items, key, change) }
           : m,
       ),
     [patch],
   );
 
+  /** Look a food up and show the options; `auto`: take Open Food Facts' best match at once. */
   const search = useCallback(
-    async (replyId: string, itemKey: string, query: string) => {
+    async (replyId: string, itemKey: string, query: string, auto = true) => {
       const id = newId();
       setMessages((list) => [
-        ...list,
+        // A new search for the item replaces its old card.
+        ...list.filter((m) => !(m.from === 'bot' && m.kind === 'search' && m.replyId === replyId && m.itemKey === itemKey)),
         { id, from: 'bot', kind: 'search', replyId, itemKey, query, mine: [], catalog: [], loading: true, error: null, done: false },
       ]);
       const mine = await searchMine(db, query);
@@ -142,7 +153,7 @@ export function useChat(day: string) {
       }
       // Nothing of mine: take Open Food Facts' best match right away, marked to check. The
       // search card stays hidden until the user asks for other options.
-      const best = !mine.length ? catalog.find((c) => !c.adopted_product_id) : undefined;
+      const best = auto && !mine.length ? catalog.find((c) => !c.adopted_product_id) : undefined;
       patch(id, (m) =>
         m.from === 'bot' && m.kind === 'search' ? { ...m, mine, catalog, loading: false, error, done: !!best } : m,
       );
@@ -174,16 +185,25 @@ export function useChat(day: string) {
     return () => setMessages((list) => list.filter((m) => m.id !== id));
   }, []);
 
-  /** Foods of a phrase: the server's LLM, or the local parser if the server can't answer. */
+  /**
+   * Foods of a phrase, by the server's LLM only, or null after saying why not. The app's own
+   * parser is switched off while the model is being tested (2026-12-05): its guesses on long
+   * phrases were worse than waiting a minute for the model.
+   */
   const split = useCallback(
-    async (phrase: string): Promise<PhraseItem[]> => {
-      if (!api || !phrase) return parsePhrase(phrase);
-      const done = pending('Розбираю…');
+    async (phrase: string): Promise<PhraseItem[] | null> => {
+      const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
+      if (!phrase) return [];
+      if (!api) {
+        say('Фразу розбирає модель на сервері, а зв’язку з ним немає. Спробуйте пізніше.');
+        return null;
+      }
+      const done = pending('Розбираю… довга фраза може зайняти хвилину');
       try {
-        const items = fromServer((await api.parse(phrase)).items);
-        return items.length ? items : parsePhrase(phrase);
-      } catch {
-        return parsePhrase(phrase);
+        return fromServer((await api.parse(phrase)).items);
+      } catch (e) {
+        say(`Модель не відповіла: ${(e as Error).message}. Торкніться свого повідомлення → «Виправити», щоб спробувати ще раз.`);
+        return null;
       } finally {
         done();
       }
@@ -200,7 +220,9 @@ export function useChat(day: string) {
       if (said.meal) setMeal(said.meal);
       setMessages((list) => [...(editing ? withoutExchange(list, editing) : list), { id: newId(), from: 'user', text }]);
       setEditing(null);
-      const resolved = await resolveItems(db, await split(said.rest));
+      const foods = await split(said.rest);
+      if (!foods) return;
+      const resolved = await resolveItems(db, foods);
       if (!resolved.length) {
         setMessages((list) => [
           ...list,
@@ -231,7 +253,7 @@ export function useChat(day: string) {
         say('Голос розпізнає сервер, а зв’язку з ним немає. Опишіть їжу текстом.');
         return null;
       }
-      const done = pending('Слухаю…');
+      const done = pending('Розпізнаю голос…');
       try {
         const text = (await api.transcribe(uri)).text.trim();
         if (!text) say('Нічого не почув. Спробуйте ще раз ближче до мікрофона.');

@@ -7,10 +7,11 @@ import { forGrams, rounded } from '@/domain/calc';
 import { MEALS, type LogEntry, type Meal } from '@/domain/types';
 import { entryAsFood } from '@/db/queries';
 import { getById, save, softDelete } from '@/db/repo';
+import { AmountInput } from '@/features/amount-input';
 import { useData, useDb } from '@/features/hooks';
 import { goBack } from '@/features/nav';
-import { grams, kcal, MEAL_LABEL, numberText, parseNumber } from '@/ui/format';
-import { Button, Field, Screen, Segmented } from '@/ui/kit';
+import { grams, kcal, MEAL_LABEL } from '@/ui/format';
+import { Button, Screen, Segmented } from '@/ui/kit';
 import { useTheme } from '@/ui/theme';
 
 export default function EntryEdit() {
@@ -22,9 +23,13 @@ export default function EntryEdit() {
 function EntryForm({ entry }: { entry: LogEntry }) {
   const t = useTheme();
   const db = useDb();
-  const [text, setText] = useState(numberText(entry.grams));
+  const [g, setG] = useState<number | null>(entry.grams);
   const [meal, setMeal] = useState<Meal>(entry.meal);
-  const g = parseNumber(text);
+  const target = entry.product_id
+    ? { kind: 'product' as const, id: entry.product_id }
+    : entry.recipe_id
+      ? { kind: 'recipe' as const, id: entry.recipe_id }
+      : null;
   const n = g && g > 0 ? rounded(forGrams(entryAsFood(entry).per100, g)) : null;
 
   const onSave = async () => {
@@ -38,7 +43,7 @@ function EntryForm({ entry }: { entry: LogEntry }) {
     <Screen edges={[]}>
       <Text style={{ color: t.text, fontSize: 20, fontWeight: '600' }}>{entry.name_snapshot}</Text>
       <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} onChange={setMeal} />
-      <Field label="Грами" value={text} onChangeText={setText} keyboardType="decimal-pad" selectTextOnFocus autoFocus />
+      <AmountInput food={target} start={entry.grams} onGrams={setG} autoFocus onSubmit={onSave} />
       <Text style={{ color: t.muted }}>{n ? `${kcal(n.kcal)} ккал · Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть грами'}</Text>
       <Button title="Зберегти" onPress={onSave} disabled={!n} />
       <Button

@@ -35,6 +35,10 @@ export function useKeyboardHeight() {
   return height;
 }
 
+const LINE = 22;
+const PAD = 14;
+const MAX_LINES = 6;
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function InputBar({
@@ -66,6 +70,8 @@ export function InputBar({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const typed = value.trim().length > 0;
+  const [lines, setLines] = useState(1);
+  const shown = Math.min(Math.max(lines, 1), MAX_LINES);
   return (
     <View
       onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
@@ -101,7 +107,7 @@ export function InputBar({
           <View style={styles.recording} accessibilityLiveRegion="polite">
             <View style={[styles.dot, { backgroundColor: voice.recording ? t.danger : t.muted }]} />
             <Text style={{ flex: 1, color: t.text, fontSize: 17 }} numberOfLines={1}>
-              {voice.recording ? 'Говоріть…' : 'Вмикаю мікрофон…'}
+              {voice.recording ? 'Слухаю…' : 'Вмикаю мікрофон…'}
             </Text>
             <Text style={{ color: t.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>
               {`${clock(voice.seconds)} / ${clock(voice.max)}`}
@@ -113,21 +119,34 @@ export function InputBar({
           </View>
         )}
         {/* Stays mounted while recording: a new field would reset the keyboard language. */}
-        <TextInput
-          ref={inputRef}
-          value={value}
-          onChangeText={onChangeText}
-          onFocus={onFocus}
-          onSubmitEditing={onSend}
-          submitBehavior="submit"
-          returnKeyType="send"
-          multiline
-          placeholder="Що ви з'їли?"
-          placeholderTextColor={t.muted}
-          autoCorrect={false}
-          accessibilityLabel="Що ви з'їли"
-          style={[styles.input, { color: t.text, display: voice.active ? 'none' : 'flex' }]}
-        />
+        <View style={[styles.inputBox, { display: voice.active ? 'none' : 'flex' }]}>
+          {/* An invisible copy of the text measures how many lines it takes. iOS doesn't resize a
+              multiline field when its text is set from code (voice) or cleared after sending. */}
+          <Text
+            style={[styles.input, styles.mirror]}
+            onLayout={(e) => setLines(Math.round((e.nativeEvent.layout.height - PAD * 2) / LINE))}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants">
+            {`${value || ' '}`}
+          </Text>
+          <TextInput
+            ref={inputRef}
+            value={value}
+            onChangeText={onChangeText}
+            onFocus={onFocus}
+            onSubmitEditing={onSend}
+            submitBehavior="submit"
+            returnKeyType="send"
+            multiline
+            scrollEnabled={shown < lines}
+            placeholder="Що ви з'їли?"
+            placeholderTextColor={t.muted}
+            autoCorrect={false}
+            accessibilityLabel="Що ви з'їли"
+            style={[styles.input, { color: t.text, height: shown * LINE + PAD * 2 }]}
+          />
+        </View>
       </View>
       <Pressable
         onPress={voice.active ? voice.done : typed ? onSend : onVoice}
@@ -172,8 +191,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 8,
   },
-  // Grows with the text up to ~5 lines, then scrolls; the bar grows upwards.
-  input: { flex: 1, fontSize: 17, lineHeight: 22, paddingTop: 14, paddingBottom: 14, maxHeight: 22 * 5 + 28 },
+  inputBox: { flex: 1 },
+  // Grows with the text up to MAX_LINES, then scrolls; the bar grows upwards.
+  input: { fontSize: 17, lineHeight: LINE, paddingTop: PAD, paddingBottom: PAD, paddingHorizontal: 0 },
+  // Same font and width as the field, a little narrower for iOS's inner text padding.
+  mirror: { position: 'absolute', left: 0, right: 10, opacity: 0 },
   carrot: { height: 50, justifyContent: 'center' },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   mic: { borderWidth: 0, overflow: 'hidden' },

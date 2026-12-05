@@ -89,6 +89,8 @@ export type Fetch = typeof fetch;
 const TIMEOUT_MS = 15_000;
 /** The models run on the server's CPU: a phrase takes ~15 s, speech ~5 s. */
 export const AI_TIMEOUT_MS = 45_000;
+/** A long phrase takes the CPU-only model up to a minute or more; the app waits for it. */
+export const PARSE_TIMEOUT_MS = 200_000;
 
 export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
   const base = config.baseUrl.replace(/\/+$/, '');
@@ -149,9 +151,9 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
     catalogSearch: (q: string, limit = 20) =>
       request<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}&limit=${limit}`),
     catalogBarcode: (code: string) => request<CatalogProduct>(`/api/v1/catalog/barcode/${encodeURIComponent(code)}`),
-    /** Split a phrase into foods with the server's LLM. Fails (503, timeout) → parse locally. */
+    /** Split a phrase into foods with the server's LLM. Fails with 503 or a timeout. */
     parse: (text: string) =>
-      request<{ items: ParsedItem[] }>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, AI_TIMEOUT_MS),
+      request<{ items: ParsedItem[] }>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),
     /** Speech to text. `uri` is a local recording (m4a). */
     transcribe: (uri: string) => {
       const body = new FormData();

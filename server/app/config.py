@@ -40,10 +40,10 @@ class Settings(BaseSettings):
     catalog_product_ttl_days: int = 30
 
     # Phrase parsing and speech (docs/adr/0008-local-llm-and-whisper.md). Both run on the
-    # server's CPU; the app falls back to its own parser when they are slow or down.
+    # server's CPU, one request at a time; the app waits for them (its own parser is off).
     ollama_url: str = "http://ollama:11434"
     llm_model: str = "qwen3:4b"
-    llm_timeout_s: float = 60.0
+    llm_timeout_s: float = 180.0  # a 6-food phrase takes ~55 s on the server's CPU
     whisper_url: str = "http://whisper:8000"
     stt_model: str = "Systran/faster-whisper-small"
     stt_timeout_s: float = 60.0

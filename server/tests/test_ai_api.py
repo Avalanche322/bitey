@@ -89,6 +89,28 @@ def test_parse_gives_a_stray_unit_to_the_food_before_it(client, models):
     assert resp.json()["items"] == [{**yogurt, "qty": 150, "unit": "g", "grams_each": None}]
 
 
+def test_parse_gives_a_stray_portion_to_the_food_before_it(client, models):
+    def item(food, qty=None, each=100):
+        return {"food": food, "qty": qty, "unit": None, "portion": None, "grams_each": each}
+
+    said = [
+        item("хліб"),
+        item("скипка", 1, 30),
+        item("шинка"),
+        item("скипка", 1, 30),
+        item("скипка", 1),
+    ]
+    _llm_answers(models, {"items": said})
+    got = client.post(
+        "/api/v1/parse", json={"text": "хліб, одна скипка, шинка, одна скипка"}
+    ).json()
+    portion = {"qty": 1, "unit": "portion", "portion": "скибка"}
+    assert got["items"] == [
+        {**item("хліб"), **portion, "grams_each": 30},
+        {**item("шинка"), **portion, "grams_each": 30},
+    ]
+
+
 def test_parse_answers_503_when_ollama_is_down(client, models):
     models.post(CHAT_URL).mock(side_effect=httpx.ConnectError("refused"))
     assert client.post("/api/v1/parse", json={"text": "два яйця"}).status_code == 503

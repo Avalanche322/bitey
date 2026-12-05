@@ -1,6 +1,7 @@
 /**
  * Breakfast, lunch, dinner, snacks as an accordion. Tap a meal to open it: its entries (tap
- * to change grams, the bin to remove) and "Додати" for that meal. Long-press a meal to repeat
+ * to change grams, the bin to remove) and two ways to add: «Вибрати продукт» (search and
+ * type the grams) or «Описати» (the chat, text or voice). Long-press a meal to repeat
  * yesterday's or copy it to tomorrow.
  */
 import { router } from 'expo-router';
@@ -111,14 +112,25 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
                   </View>
                 ))}
                 <Separator />
-                <Pressable
-                  onPress={() => onAdd(meal)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Додати продукт: ${MEAL_LABEL[meal]}`}
-                  style={({ pressed }) => [styles.addRow, { opacity: pressed ? 0.6 : 1 }]}>
-                  <Icon name="plus.circle" glyph="⊕" color={t.text} size={20} />
-                  <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Додати продукт</Text>
-                </Pressable>
+                {/* Two ways to add: pick a product and type the grams, or describe it in the chat. */}
+                <View style={styles.addRow}>
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/add', params: { meal, day } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Вибрати продукт: ${MEAL_LABEL[meal]}`}
+                    style={({ pressed }) => [styles.addButton, { opacity: pressed ? 0.6 : 1 }]}>
+                    <Icon name="plus.circle" glyph="⊕" color={t.text} size={20} />
+                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Вибрати продукт</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => onAdd(meal)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Описати текстом або голосом: ${MEAL_LABEL[meal]}`}
+                    style={({ pressed }) => [styles.addButton, { opacity: pressed ? 0.6 : 1 }]}>
+                    <Icon name="mic" glyph="🎙" color={t.text} size={18} />
+                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Описати</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
           </Card>
@@ -135,5 +147,6 @@ const styles = StyleSheet.create({
   entry: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   entryText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: 42 },
   icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingLeft: 46 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 20, minHeight: 52, paddingLeft: 42 },
+  addButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: TOUCH },
 });

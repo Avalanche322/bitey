@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
 import { defaultGrams, productByBarcode, productFood } from '@/db/queries';
+import { takeScanTarget } from '@/features/catalog-view';
 import { useDraft } from '@/features/draft';
 import { useDb } from '@/features/hooks';
 import { useSync } from '@/sync/provider';
@@ -19,6 +20,8 @@ export default function Scanner() {
   const [permission, requestPermission] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);
+  // Opened for a chat item («Сканувати штрихкод» in its search card): the find goes there.
+  const [target] = useState(takeScanTarget);
 
   const onScanned = async ({ data }: BarcodeScanningResult) => {
     if (handled.current) return;
@@ -27,6 +30,11 @@ export default function Scanner() {
     const code = data.trim();
     try {
       const mine = await productByBarcode(db, code);
+      if (mine && target) {
+        target({ food: productFood(mine) });
+        router.back();
+        return;
+      }
       if (mine) {
         const food = productFood(mine);
         draft.add(food, await defaultGrams(db, food), 'barcode');
@@ -34,7 +42,12 @@ export default function Scanner() {
         return;
       }
       if (!api) throw new ApiError('Сервер не налаштований', null);
-      await api.catalogBarcode(code); // warms the server cache; the card loads it again
+      const catalog = await api.catalogBarcode(code); // warms the server cache; the card loads it again
+      if (target) {
+        target({ catalog });
+        router.back();
+        return;
+      }
       router.replace({ pathname: '/product', params: { code, add: '1' } });
     } catch (e) {
       const notFound = e instanceof ApiError && e.status === 404;

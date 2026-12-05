@@ -50,7 +50,7 @@ def _unavailable(exc: AiUnavailable) -> HTTPException:
 
 @router.post("/parse", response_model=ParseResponse)
 def parse(body: ParseRequest, session: SessionDep, user: CurrentUser, llm: LlmDep) -> Any:
-    """Split a phrase into foods, amounts and units. 503 → the app parses it itself."""
+    """Split a phrase into foods, amounts and units. 503 if the model is down or too slow."""
     started = time.monotonic()
     try:
         items = llm.parse(body.text)
@@ -71,6 +71,7 @@ def transcribe(audio: UploadFile, session: SessionDep, user: CurrentUser, stt: S
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Recording is too long")
     names = my_food_names(session, user.id, get_settings().ai_hint_names)
+    session.rollback()  # don't hold a database connection while Whisper listens
     said = f"{len(data) // 1024} KB {audio.content_type or ''}".strip()
     started = time.monotonic()
     try:

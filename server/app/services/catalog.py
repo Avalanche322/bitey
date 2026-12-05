@@ -12,13 +12,22 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.base import utcnow
-from app.models import CatalogProduct, CatalogQuery, Portion, Product, ProductAlias
+from app.models import (
+    CatalogProduct,
+    CatalogQuery,
+    Portion,
+    Product,
+    ProductAlias,
+)
 from app.off.client import OffClient, OffUnavailable, to_search_words
 from app.off.mapper import to_catalog_row
 from app.off.translit import latin_variants
 from app.schemas import AdoptRequest
 
 MIN_QUERY_LENGTH = 2
+# Name search shows products sold in Poland only (country_rank 0, see off/mapper.py). The cache
+# also holds products of other countries, from barcodes and from earlier, wider searches.
+POLAND = 0
 SIMILARITY_THRESHOLD = 0.3
 _UPSERT_COLUMNS = (
     "name", "name_pl", "name_uk", "name_en", "brand", "countries", "country_rank", "kcal_100g",
@@ -93,12 +102,13 @@ def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProdu
     stmt = (
         select(CatalogProduct)
         .where(
+            CatalogProduct.country_rank == POLAND,
             or_(
                 *(func.lower(col).like(pattern) for col in names),
                 similarity > SIMILARITY_THRESHOLD,
-            )
+            ),
         )
-        .order_by(CatalogProduct.country_rank, similarity.desc(), CatalogProduct.name)
+        .order_by(similarity.desc(), CatalogProduct.name)
         .limit(limit)
     )
     return list(session.scalars(stmt))
@@ -107,6 +117,9 @@ def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProdu
 # A Cyrillic query with fewer hits than this is also searched in Latin letters: imported
 # products are named that way in OFF («бульдак» finds nothing, «buldak» finds Samyang).
 ENOUGH_HITS = 5
+# While a name is being typed the app searches each pause («пе», «печ», «пече»…). Short
+# beginnings are not worth extra OFF requests in Latin letters (10 a minute in all).
+MIN_LATIN_LENGTH = 4
 
 
 def _lookup(
@@ -132,31 +145,46 @@ def _lookup(
     session.merge(CatalogQuery(query=query, result_count=len(rows), fetched_at=utcnow()))
     session.commit()
 
-    # Country group first (Poland, Ukraine, EU, rest); inside it, products whose name or brand
-    # contains every query word, then OFF's own relevance order.
+    # Products whose name or brand contains every query word first, then OFF's own order.
     order = {row["code"]: i for i, row in enumerate(rows)}
-    stored = session.scalars(select(CatalogProduct).where(CatalogProduct.code.in_(order))).all()
-    ranked = sorted(stored, key=lambda p: (p.country_rank, not _mentions(p, query), order[p.code]))
+    stored = session.scalars(
+        select(CatalogProduct).where(
+            CatalogProduct.code.in_(order), CatalogProduct.country_rank == POLAND
+        )
+    ).all()
+    ranked = sorted(stored, key=lambda p: (not _mentions(p, query), order[p.code]))
     return ranked[:limit], "off", True
 
 
 def search(
-    session: Session, user_id: uuid.UUID, off: OffClient, text: str, limit: int
+    session: Session,
+    user_id: uuid.UUID,
+    off: OffClient,
+    text: str,
+    limit: int,
 ) -> dict[str, Any]:
+    """Products sold in Poland only: I live there. A Cyrillic query that finds little is also
+    searched in Latin letters («бульдак» → «buldak»)."""
     query = normalize_query(text)
     if len(query) < MIN_QUERY_LENGTH:
         return {"items": [], "source": "cache", "off_available": True}
 
-    found, source, off_available = _lookup(session, off, query, limit, call_off=True)
-    for variant in latin_variants(query):
-        if len(found) >= ENOUGH_HITS:
+    queries = [query]
+    latin = latin_variants(query) if len(query) >= MIN_LATIN_LENGTH else []
+
+    found: list[CatalogProduct] = []
+    source, off_available = "cache", True
+    for i, q in enumerate([*queries, *latin]):
+        if i >= len(queries) and len(found) >= ENOUGH_HITS:
             break
-        more, more_source, _ = _lookup(session, off, variant, limit, call_off=off_available)
+        more, more_source, available = _lookup(session, off, q, limit, call_off=off_available)
+        off_available = off_available and available
         seen = {p.code for p in found}
         found += [p for p in more if p.code not in seen]
         if more_source == "off":
             source = "off"
 
+    # The query's own hits come first, then the Latin ones.
     return {
         "items": _with_adopted(session, user_id, found[:limit]),
         "source": source,

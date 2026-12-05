@@ -103,8 +103,7 @@ def test_search_sends_country_filter_and_user_agent():
     request = route.calls.last.request
     assert request.headers["user-agent"].startswith("TrakingCalories/")
     q = request.url.params["q"]
-    assert q.startswith("mleko countries:(")
-    assert '"en:poland"' in q and '"en:ukraine"' in q and '"en:germany"' in q
+    assert q == 'mleko countries:("en:poland")'
 
 
 @respx.mock
