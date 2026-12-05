@@ -24,6 +24,7 @@ PRODUCT_SOURCES = ("manual", "off")
 SEXES = ("male", "female")
 ACTIVITY_LEVELS = ("sedentary", "light", "moderate", "active", "very_active")
 WEIGHT_GOALS = ("lose", "maintain", "gain")
+AI_KINDS = ("parse", "transcribe")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -243,6 +244,30 @@ class CatalogQuery(Base):
     query: Mapped[str] = mapped_column(Text, primary_key=True)  # normalised phrase
     result_count: Mapped[int] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiRequest(Base):
+    """What was sent to the models and what came back, to see why a phrase was misread.
+
+    Kept for AI_LOG_DAYS; not synced to the phone."""
+
+    __tablename__ = "ai_requests"
+    __table_args__ = (CheckConstraint(_in("kind", AI_KINDS), name="kind"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(Text)
+    # parse: the phrase; transcribe: the recording's length and size
+    input: Mapped[str] = mapped_column(Text)
+    # parse: the items as JSON; transcribe: the text
+    output: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
 
 
 SYNC_MODELS: tuple[type[SyncMixin], ...] = (

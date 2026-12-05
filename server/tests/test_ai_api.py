@@ -152,3 +152,28 @@ def test_transcribe_prompts_only_with_my_own_foods(client, other_client, models)
     route = models.post(STT_URL).mock(return_value=httpx.Response(200, json={"text": "сир"}))
     client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"x", "audio/m4a")})
     assert "Чужий".encode() not in route.calls.last.request.content
+
+
+def test_parse_and_transcribe_are_remembered_for_their_user(client, models):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from app.db.session import get_engine
+    from app.models import AiRequest
+
+    item = {"food": "тост", "qty": 3, "unit": "pcs", "portion": None, "grams_each": 30}
+    _llm_answers(models, {"items": [item]})
+    client.post("/api/v1/parse", json={"text": "три тости"})
+    models.post(CHAT_URL).mock(side_effect=httpx.ConnectError("refused"))
+    client.post("/api/v1/parse", json={"text": "два яйця"})
+    models.post(STT_URL).mock(return_value=httpx.Response(200, json={"text": "три тости"}))
+    client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"x" * 2048, "audio/m4a")})
+
+    with Session(get_engine()) as session:
+        rows = session.scalars(select(AiRequest).order_by(AiRequest.created_at)).all()
+    assert [(r.kind, r.input, r.error is None) for r in rows] == [
+        ("parse", "три тости", True),
+        ("parse", "два яйця", False),
+        ("transcribe", "2 KB audio/m4a", True),
+    ]
+    assert '"food": "тост"' in rows[0].output and rows[2].output == "три тости"

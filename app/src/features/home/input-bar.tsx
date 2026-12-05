@@ -47,6 +47,7 @@ export function InputBar({
   keyboard,
   embedded,
   inputRef,
+  onHeight,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -59,12 +60,15 @@ export function InputBar({
   keyboard: number;
   embedded: boolean;
   inputRef?: Ref<TextInputInstance>;
+  /** The bar's height as it grows with the text, so the chat keeps its last message above it. */
+  onHeight?: (height: number) => void;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const typed = value.trim().length > 0;
   return (
     <View
+      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
       style={[
         styles.bar,
         {
@@ -104,24 +108,26 @@ export function InputBar({
             </Text>
           </View>
         ) : (
-          <>
+          <View style={styles.carrot}>
             <Icon name="carrot" glyph="🥕" color={t.accent} size={20} />
-            <TextInput
-              ref={inputRef}
-              value={value}
-              onChangeText={onChangeText}
-              onFocus={onFocus}
-              onSubmitEditing={onSend}
-              submitBehavior="submit"
-              returnKeyType="send"
-              placeholder="Що ви з'їли?"
-              placeholderTextColor={t.muted}
-              autoCorrect={false}
-              accessibilityLabel="Що ви з'їли"
-              style={{ flex: 1, color: t.text, fontSize: 17, paddingVertical: 12 }}
-            />
-          </>
+          </View>
         )}
+        {/* Stays mounted while recording: a new field would reset the keyboard language. */}
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={onFocus}
+          onSubmitEditing={onSend}
+          submitBehavior="submit"
+          returnKeyType="send"
+          multiline
+          placeholder="Що ви з'їли?"
+          placeholderTextColor={t.muted}
+          autoCorrect={false}
+          accessibilityLabel="Що ви з'їли"
+          style={[styles.input, { color: t.text, display: voice.active ? 'none' : 'flex' }]}
+        />
       </View>
       <Pressable
         onPress={voice.active ? voice.done : typed ? onSend : onVoice}
@@ -151,23 +157,26 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 8,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   field: {
     flex: 1,
-    height: 52,
+    minHeight: 52,
     borderRadius: 26,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 8,
   },
+  // Grows with the text up to ~5 lines, then scrolls; the bar grows upwards.
+  input: { flex: 1, fontSize: 17, lineHeight: 22, paddingTop: 14, paddingBottom: 14, maxHeight: 22 * 5 + 28 },
+  carrot: { height: 50, justifyContent: 'center' },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   mic: { borderWidth: 0, overflow: 'hidden' },
-  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recording: { flex: 1, height: 50, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },
 });

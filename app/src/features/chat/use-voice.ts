@@ -31,6 +31,10 @@ const SPEECH: RecordingOptions = {
 };
 
 export const MAX_SECONDS = 30;
+// ✓ appears where the mic was: a double tap would stop the recording at once (0.2 s, nothing
+// said). Earlier taps are ignored, and anything shorter than MIN_MS is not sent.
+const GUARD_MS = 700;
+const MIN_MS = 1000;
 
 type Phase = 'idle' | 'starting' | 'recording';
 
@@ -50,6 +54,8 @@ export function useVoice(onRecorded: (uri: string) => void) {
 
   const end = useCallback(
     async (keep: boolean) => {
+      const ms = startedAt.current ? Date.now() - startedAt.current : 0;
+      if (keep && ms < GUARD_MS) return; // a second tap on the mic, not «Готово»
       wanted.current = keep ? 'done' : 'cancel';
       if (!startedAt.current) return; // still preparing: start() sees `wanted` and gives up
       if (timer.current) clearInterval(timer.current);
@@ -59,7 +65,7 @@ export function useVoice(onRecorded: (uri: string) => void) {
       setSeconds(0);
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
-      if (keep && recorder.uri) deliver.current(recorder.uri);
+      if (keep && ms >= MIN_MS && recorder.uri) deliver.current(recorder.uri);
     },
     [recorder],
   );

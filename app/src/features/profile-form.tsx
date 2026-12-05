@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DEFAULT_RATE, goalOn, planGoal, type PlanWarning } from '@/domain/calc';
-import { addDays, localDay, parseBirthDate } from '@/domain/dates';
+import { addDays, localDay, maskDate, parseBirthDate } from '@/domain/dates';
 import type { Activity, Draft, Profile, Sex, WeightGoal } from '@/domain/types';
 import { goals as loadGoals, profile as loadProfile, saveGoal } from '@/db/queries';
 import { save } from '@/db/repo';
@@ -159,8 +159,9 @@ export function ProfileForm() {
           label="Дата народження"
           placeholder="дд.мм.рррр"
           value={form.birth}
-          onChangeText={(birth) => edit({ birth })}
-          keyboardType="numbers-and-punctuation"
+          onChangeText={(birth) => edit({ birth: maskDate(birth) })}
+          keyboardType="number-pad"
+          maxLength={10}
         />
         {form.birth.length >= 10 && !birthDate ? <Text style={{ color: t.danger, fontSize: 13 }}>Дата у форматі 15.06.1996</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8 }}>

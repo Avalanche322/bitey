@@ -34,6 +34,12 @@ export function ageOn(birthDate: string, day: string): number {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
 
+/** Digits as they are typed, with the dots put in: «1506199» → «15.06.199». */
+export function maskDate(text: string): string {
+  const d = text.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('.');
+}
+
 /** «15.06.1996» → «1996-06-15», or null if it is not a real past date. */
 export function parseBirthDate(text: string, now: Date = new Date()): string | null {
   const m = /^(\d{1,2})[.\-/ ](\d{1,2})[.\-/ ](\d{4})$/.exec(text.trim());

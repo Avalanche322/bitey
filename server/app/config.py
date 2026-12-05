@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     stt_timeout_s: float = 60.0
     # How many of my food names go to the models as hints.
     ai_hint_names: int = 150
+    ai_log_days: int = 30  # how long /parse and /transcribe inputs and outputs are kept
 
 
 @lru_cache

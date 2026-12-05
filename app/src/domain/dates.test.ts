@@ -1,4 +1,4 @@
-import { addDays, parseBirthDate, weekOf, weekStart } from './dates';
+import { addDays, maskDate, parseBirthDate, weekOf, weekStart } from './dates';
 
 describe('calendar helpers', () => {
   it('starts weeks on Monday', () => {
@@ -36,5 +36,15 @@ describe('parseBirthDate', () => {
     expect(parseBirthDate('01.01.2027', now)).toBeNull();
     expect(parseBirthDate('15.06.96', now)).toBeNull();
     expect(parseBirthDate('', now)).toBeNull();
+  });
+});
+
+describe('maskDate', () => {
+  it('puts the dots in while digits are typed', () => {
+    expect(['1', '15', '150', '1506', '15061', '15061996', '150619961'].map(maskDate)).toEqual([
+      '1', '15', '15.0', '15.06', '15.06.1', '15.06.1996', '15.06.1996',
+    ]);
+    expect(maskDate('15.06.1996')).toBe('15.06.1996');
+    expect(maskDate('15.0')).toBe('15.0'); // backspace over a dot just removes the digit before
   });
 });

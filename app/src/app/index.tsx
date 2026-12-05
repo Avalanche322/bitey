@@ -63,7 +63,8 @@ export default function Home() {
   // A food that arrived from the scanner or a product card opens the chat by itself.
   const showChat = chatOpen || chat.messages.length > 0;
   // The bar's full height, so the chat's last message stays above it.
-  const barHeight = 62 + inputBarBottom(keyboard, showChat, insets.bottom);
+  const [measuredBar, setMeasuredBar] = useState(0);
+  const barHeight = Math.max(measuredBar, 62 + inputBarBottom(keyboard, showChat, insets.bottom));
 
   const entries = useData((d) => entriesForDay(d, day), [day]) ?? [];
   const allGoals = useData(goals, []);
@@ -144,6 +145,7 @@ export default function Home() {
         keyboard={keyboard}
         embedded={showChat}
         inputRef={input}
+        onHeight={setMeasuredBar}
       />
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </View>
