@@ -77,12 +77,12 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
             'decimal-pad',
           ),
       },
-      ...(i.offer
-        ? [
-            { label: 'Подивитися продукт', run: () => openCatalog(i.offer!) },
-            { label: 'Інші варіанти', run: () => chat.showOptions(reply.id, i.key) },
-          ]
-        : []),
+      ...(i.offer ? [{ label: 'Подивитися продукт', run: () => openCatalog(i.offer!) }] : []),
+      // Mine, then Open Food Facts, and «Шукати в інтернеті» only when asked.
+      {
+        label: 'Інші варіанти',
+        run: () => (i.offer ? chat.showOptions(reply.id, i.key) : void chat.search(reply.id, i.key, i.item.words, false)),
+      },
       ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
       { label: 'Прибрати', destructive: true, run: () => chat.remove(reply.id, i.key) },
     ]);
@@ -351,8 +351,28 @@ export function ChatPanel({
         <LinearGradient colors={t.cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.panelBg]} />
         <View style={styles.head} {...pan.panHandlers}>
           <View style={[styles.grabber, { backgroundColor: t.muted }]} accessibilityLabel="Потягніть униз, щоб закрити" />
-          <Pressable onPress={onClose} accessibilityLabel="Закрити" style={styles.headButton}>
-            <Icon name="xmark" glyph="✕" color={t.muted} size={18} />
+          {chat.messages.length ? (
+            <Pressable
+              onPress={() =>
+                Alert.alert('Видалити історію?', 'Записи в журналі залишаться.', [
+                  { text: 'Скасувати', style: 'cancel' },
+                  { text: 'Видалити', style: 'destructive', onPress: chat.clear },
+                ])
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Видалити історію"
+              style={({ pressed }) => [styles.headButton, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
+              <Icon name="trash" glyph="🗑" color={t.danger} size={16} />
+              <Text style={{ color: t.danger, fontSize: 15, fontWeight: '600' }}>Видалити</Text>
+            </Pressable>
+          ) : null}
+          {/* Only closes: the history stays for next time. */}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Закрити"
+            style={({ pressed }) => [styles.headButton, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Закрити</Text>
           </Pressable>
         </View>
         <ScrollView
@@ -360,9 +380,13 @@ export function ChatPanel({
           contentContainerStyle={[styles.messages, { paddingBottom: footer + 4 }]}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
-          {chat.messages.map((m) => (
-            <MessageView key={m.id} chat={chat} m={m} onEdit={onEdit} />
-          ))}
+          {chat.messages.length ? (
+            chat.messages.map((m) => <MessageView key={m.id} chat={chat} m={m} onEdit={onEdit} />)
+          ) : (
+            <Text style={{ color: t.muted, fontSize: 15, textAlign: 'center' }}>
+              {"Напишіть або надиктуйте, що ви з'їли: «2 яйця і кава з молоком». Тут лишатиметься історія."}
+            </Text>
+          )}
         </ScrollView>
       </Animated.View>
     </>
@@ -372,9 +396,17 @@ export function ChatPanel({
 const styles = StyleSheet.create({
   panel: { position: 'absolute', left: 8, right: 8, borderRadius: 24, overflow: 'hidden' },
   panelBg: { borderRadius: 24 },
-  head: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 6, paddingTop: 4 },
+  head: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 16, paddingBottom: 8 },
   grabber: { position: 'absolute', top: 8, alignSelf: 'center', left: '50%', marginLeft: -20, width: 40, height: 5, borderRadius: 3, opacity: 0.5 },
-  headButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  headButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   messages: { padding: 12, paddingTop: 0, gap: 10, flexGrow: 1, justifyContent: 'flex-end' },
   bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 8, maxWidth: '92%' },
   mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },

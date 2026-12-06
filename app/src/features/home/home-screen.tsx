@@ -17,6 +17,7 @@ import { useChat } from '@/features/chat/use-chat';
 import { MAX_SECONDS, useVoice } from '@/features/chat/use-voice';
 import { Calendar } from './calendar';
 import { DaySummary } from './day-summary';
+import { AddMenu } from './add-menu';
 import { HeaderMenu } from './header-menu';
 import { INPUT_BAR_HEIGHT, InputBar, inputBarBottom, useKeyboardHeight } from './input-bar';
 import { MealList } from './meal-list';
@@ -60,8 +61,15 @@ export default function Home() {
       spoken.current = true;
     }
   });
-  // A food that arrived from the scanner or a product card opens the chat by itself.
-  const showChat = chatOpen || chat.messages.length > 0;
+  const [addOpen, setAddOpen] = useState(false);
+  // A food that arrived from the scanner or a product card opens the chat by itself; the
+  // history alone does not (it is kept, and shown when the chat is opened).
+  const [seenArrived, setSeenArrived] = useState(chat.arrived);
+  if (chat.arrived !== seenArrived) {
+    setSeenArrived(chat.arrived);
+    setChatOpen(true);
+  }
+  const showChat = chatOpen;
   // The bar's full height, so the chat's last message stays above it.
   const [measuredBar, setMeasuredBar] = useState(0);
   const barHeight = Math.max(measuredBar, 62 + inputBarBottom(keyboard, showChat, insets.bottom));
@@ -76,7 +84,7 @@ export default function Home() {
   if (status === 'signed_out') return <Redirect href="/login" />;
 
   const add = (meal?: Meal) => {
-    chat.reset(meal);
+    chat.start(meal);
     setChatOpen(true);
     input.current?.focus();
   };
@@ -99,7 +107,7 @@ export default function Home() {
     setText('');
     spoken.current = false;
     void voice.cancel();
-    chat.reset();
+    chat.start();
   };
 
   return (
@@ -135,17 +143,31 @@ export default function Home() {
         value={text}
         onChangeText={setText}
         onSend={send}
-        onFocus={() => setChatOpen(true)}
-        onVoice={() => {
-          Keyboard.dismiss();
+        onFocus={() => {
+          setAddOpen(false);
           setChatOpen(true);
-          void voice.start();
         }}
+        onMenu={() => {
+          Keyboard.dismiss();
+          setAddOpen((o) => !o);
+        }}
+        menuOpen={addOpen}
         voice={{ ...voice, max: MAX_SECONDS, done: () => void voice.done(), cancel: () => void voice.cancel() }}
         keyboard={keyboard}
         embedded={showChat}
         inputRef={input}
         onHeight={setMeasuredBar}
+      />
+      <AddMenu
+        open={addOpen}
+        bottom={keyboard + barHeight + 4}
+        right={showChat ? 20 : 16}
+        onClose={() => setAddOpen(false)}
+        onVoice={() => {
+          setChatOpen(true);
+          void voice.start();
+        }}
+        onManual={() => router.push({ pathname: '/add', params: { meal: chat.meal, day } })}
       />
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </View>

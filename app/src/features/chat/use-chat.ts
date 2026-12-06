@@ -3,6 +3,9 @@
  * (my foods, grams, kcal) and logs it once confirmed. The server's LLM splits the phrase into
  * foods; the app's own parser is switched off for now (see `split`). Speech goes
  * to the server's Whisper first and then the same way as typed text.
+ *
+ * The conversation is the user's history: it stays when the chat is closed and when the app
+ * restarts (kept in the local `meta` table, wiped with the rest on sign-out), until «Видалити».
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -12,6 +15,7 @@ import { mealForTime } from '@/shared/domain/dates';
 import { amountInGrams, mealFromText, type PhraseItem } from '@/shared/domain/parse';
 import type { LogSource, Meal } from '@/shared/domain/types';
 import { foodById, logItems, searchMine, type Food } from '@/shared/db/queries';
+import { getMeta, setMeta } from '@/shared/db/repo';
 import { newId } from '@/shared/db/ids';
 import { useDraft } from '@/shared/lib/draft';
 import { useDb } from '@/shared/db/hooks';
@@ -57,6 +61,31 @@ export type Message =
 
 export type ItemsMessage = Extract<Message, { kind: 'items' }>;
 export type SearchMessage = Extract<Message, { kind: 'search' }>;
+
+export const HISTORY_KEY = 'chat_history';
+/** The newest messages kept; older ones drop off. */
+export const MAX_HISTORY = 200;
+
+/**
+ * What is kept of the conversation: no «Розбираю…» lines (their request is gone after a
+ * restart) and no search still loading, only the last MAX_HISTORY messages.
+ */
+export function toHistory(list: readonly Message[]): Message[] {
+  return list
+    .filter((m) => !(m.from === 'bot' && m.kind === 'pending'))
+    .map((m) => (m.from === 'bot' && m.kind === 'search' && m.loading ? { ...m, loading: false } : m))
+    .slice(-MAX_HISTORY);
+}
+
+function readHistory(raw: string | null): Message[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) ? toHistory(list as Message[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** A user message and everything that answered it, up to the next user message. */
 function exchange(list: readonly Message[], userId: string): Message[] {
@@ -113,6 +142,27 @@ export function useChat(day: string) {
   const [meal, setMeal] = useState<Meal>(mealForTime());
   /** The user message being corrected: the next send replaces it and its answer. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The history is read once; nothing is written back before that. */
+  const [loaded, setLoaded] = useState(false);
+  /** Counts foods put into the chat by other screens (scanner, product card): each opens it. */
+  const [arrived, setArrived] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void getMeta(db, HISTORY_KEY).then((raw) => {
+      if (!live) return;
+      // Anything said while the history was being read goes after it.
+      setMessages((now) => [...readHistory(raw), ...now]);
+      setLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [db]);
+
+  useEffect(() => {
+    if (loaded) void setMeta(db, HISTORY_KEY, JSON.stringify(toHistory(messages)));
+  }, [db, loaded, messages]);
 
   const patch = useCallback((id: string, change: (m: Message) => Message) => {
     setMessages((list) => list.map((m) => (m.id === id ? change(m) : m)));
@@ -344,6 +394,7 @@ export function useChat(day: string) {
     clearDraft();
     // The draft is filled by another screen; it is drained into the chat once, then cleared.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setArrived((n) => n + 1);
     setMessages((list) => [
       ...list,
       {
@@ -365,10 +416,16 @@ export function useChat(day: string) {
     ]);
   }, [incoming, incomingSource, clearDraft, meal]);
 
-  const reset = useCallback((nextMeal?: Meal) => {
-    setMessages([]);
+  /** Opening or closing the chat: the meal for new answers; the history stays. */
+  const start = useCallback((nextMeal?: Meal) => {
     setEditing(null);
     setMeal(nextMeal ?? mealForTime());
+  }, []);
+
+  /** «Видалити»: the whole history goes (logged food stays in the diary). */
+  const clear = useCallback(() => {
+    setMessages([]);
+    setEditing(null);
   }, []);
 
   const setGrams = useCallback(
@@ -378,7 +435,7 @@ export function useChat(day: string) {
   );
   const remove = useCallback((replyId: string, key: string) => patchItem(replyId, key, () => null), [patchItem]);
 
-  return { messages, meal, editing, setEditing, canEdit, send, transcribe, search, showOptions, pick, pickCatalog, save, reset, setGrams, remove };
+  return { messages, arrived, meal, editing, setEditing, canEdit, send, transcribe, search, showOptions, pick, pickCatalog, save, start, clear, setGrams, remove };
 }
 
 export type Chat = ReturnType<typeof useChat>;

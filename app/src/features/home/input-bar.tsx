@@ -1,13 +1,15 @@
 /**
- * Pinned to the bottom of the main screen: type what you ate here, or tap the mic and say it
- * (✕ throws the recording away, ✓ sends it to be turned into text you can check).
+ * Pinned to the bottom of the main screen: type what you ate here. With the field empty the
+ * round button on the right is «+»: it opens the add menu (AddMenu: say it, or add by hand)
+ * and turns into ✕ while that is open. While recording, ✕ on the left throws the recording
+ * away and ✓ sends it to be turned into text you can check.
  * It rides up with the keyboard. While the add chat is open the bar
  * becomes the chat's own footer: no background or edge of its own, inside the panel.
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState, type Ref } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/shared/ui/icon';
@@ -46,7 +48,8 @@ export function InputBar({
   onChangeText,
   onSend,
   onFocus,
-  onVoice,
+  onMenu,
+  menuOpen,
   voice,
   keyboard,
   embedded,
@@ -57,8 +60,9 @@ export function InputBar({
   onChangeText: (text: string) => void;
   onSend: () => void;
   onFocus: () => void;
-  /** Tap on the mic: start recording. */
-  onVoice: () => void;
+  /** Tap on «+» with the field empty: open or close the add menu. */
+  onMenu: () => void;
+  menuOpen: boolean;
   /** Recording state and its controls; `active` while preparing or recording. */
   voice: { active: boolean; recording: boolean; seconds: number; max: number; done: () => void; cancel: () => void };
   keyboard: number;
@@ -72,6 +76,17 @@ export function InputBar({
   const typed = value.trim().length > 0;
   const [lines, setLines] = useState(1);
   const shown = Math.min(Math.max(lines, 1), MAX_LINES);
+  // «+» turns into ✕ while the add menu is open.
+  const [turn] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(turn, {
+      toValue: menuOpen ? 1 : 0,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [menuOpen, turn]);
+  const idle = !voice.active && !typed;
   return (
     <View
       onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
@@ -122,14 +137,16 @@ export function InputBar({
         <View style={[styles.inputBox, { display: voice.active ? 'none' : 'flex' }]}>
           {/* An invisible copy of the text measures how many lines it takes. iOS doesn't resize a
               multiline field when its text is set from code (voice) or cleared after sending. */}
-          <Text
-            style={[styles.input, styles.mirror]}
-            onLayout={(e) => setLines(Math.round((e.nativeEvent.layout.height - PAD * 2) / LINE))}
-            accessible={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants">
-            {`${value || ' '}`}
-          </Text>
+          <View style={styles.mirror} pointerEvents="none">
+            <Text
+              style={styles.input}
+              onLayout={(e) => setLines(Math.round((e.nativeEvent.layout.height - PAD * 2) / LINE))}
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants">
+              {`${value || ' '}`}
+            </Text>
+          </View>
           <TextInput
             ref={inputRef}
             value={value}
@@ -149,9 +166,10 @@ export function InputBar({
         </View>
       </View>
       <Pressable
-        onPress={voice.active ? voice.done : typed ? onSend : onVoice}
+        onPress={voice.active ? voice.done : typed ? onSend : onMenu}
         accessibilityRole="button"
-        accessibilityLabel={voice.active ? 'Готово' : typed ? 'Надіслати' : 'Надиктувати'}
+        accessibilityLabel={voice.active ? 'Готово' : typed ? 'Надіслати' : 'Додати: голосом або вручну'}
+        accessibilityState={idle ? { expanded: menuOpen } : undefined}
         style={({ pressed }) => [styles.round, styles.mic, { opacity: pressed ? 0.8 : 1 }]}>
         <LinearGradient
           colors={voice.active ? [t.danger, t.danger] : [t.accent, t.accentEnd]}
@@ -159,12 +177,18 @@ export function InputBar({
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <Icon
-          name={voice.active ? 'checkmark' : typed ? 'arrow.up' : 'mic'}
-          glyph={voice.active ? '✓' : typed ? '↑' : '🎙'}
-          color={t.accentText}
-          size={22}
-        />
+        {idle ? (
+          <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] }) }] }}>
+            <Icon name="plus" glyph="+" color={t.accentText} size={24} />
+          </Animated.View>
+        ) : (
+          <Icon
+            name={voice.active ? 'checkmark' : 'arrow.up'}
+            glyph={voice.active ? '✓' : '↑'}
+            color={t.accentText}
+            size={22}
+          />
+        )}
       </Pressable>
     </View>
   );
