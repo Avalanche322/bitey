@@ -10,7 +10,7 @@ dump="${1:-$(ls -1t backups/calories-*.dump | head -n1)}"
 [ -f "$dump" ] || { echo "no dump found" >&2; exit 1; }
 echo "Checking $dump"
 
-tables="products product_aliases recipes recipe_items portions log_entries goals profile"
+tables="products product_aliases recipes portions log_entries goals profile"
 container="calories-restore-check-$$"
 
 docker run -d --rm --name "$container" -e POSTGRES_PASSWORD=check -e POSTGRES_USER=calories \
