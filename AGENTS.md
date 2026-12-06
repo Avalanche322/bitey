@@ -36,7 +36,7 @@ Node: `eval "$(fnm env --shell zsh)" && fnm use 24` before npm/npx. Python: `uv 
 - Edit app and server code, add migrations (`server/alembic/versions/NNNN_*.py`), regenerate API types, run every check.
 - Run the API locally against the dev database (`calories_dev` in `calories-test-db`) and the app in the browser preview (`.claude/launch.json`: `app-web-local`).
 - Read production over SSH: `ssh vivobook-server "cd traking-calories/infra && docker compose …" </dev/null`. Status, logs, `app.cli` read commands, psql through a heredoc.
-- Deploy the server and install the app on an iPhone, through the skills `bitey-deploy-server`, `bitey-install-iphone`, and check production health with `bitey-prod-check`.
+- Set Bitey up from scratch stage by stage (`bitey-setup`), deploy the server and install the app on an iPhone (`bitey-deploy-server`, `bitey-install-iphone`), and check production health (`bitey-prod-check`).
 - Measure the phrase model: `just bench` saves each run to `server/tools/bench-results/` and compares it with the previous one; every row of `ai_requests` stores the prompt version (`model@hash`).
 
 ## Rules
