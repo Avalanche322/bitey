@@ -1,8 +1,8 @@
-/** Saving a product or recipe together with its aliases / items / portions. */
+/** Saving a product or dish together with its aliases and portions. */
 import type { CatalogProduct } from '@/shared/api/client';
 import type { Db } from '@/shared/db/db';
 import { newId } from '@/shared/db/ids';
-import { aliasesFor, portionsFor, productFood, recipeItems, type Food } from '@/shared/db/queries';
+import { aliasesFor, portionsFor, productFood, type Food } from '@/shared/db/queries';
 import { getById, list, saveAll, softDelete, type Write } from '@/shared/db/repo';
 import type { Product } from '@/shared/domain/types';
 import { parseNumber } from '@/shared/ui/format';
@@ -70,7 +70,6 @@ export function catalogProductData(c: CatalogProduct): ProductData {
     barcode: c.code,
     off_code: c.code,
     source_url: null,
-    is_favorite: false,
   };
 }
 
@@ -108,13 +107,10 @@ export async function pieceOf(db: Db, recipeId: string) {
 
 /**
  * Saves a dish: its values per 100 g and, optionally, the weight of one piece (a portion «шт»,
- * so the amount can be typed in pieces). Ingredients are not used any more: a dish that had
- * them keeps the typed values from now on, and its ingredient rows are deleted.
+ * so the amount can be typed in pieces).
  */
 export async function saveDish(db: Db, id: string | undefined, data: DishData, pieceG: number | null): Promise<string> {
   const recipeId = id ?? newId();
-  const before = id ? await getById(db, 'recipes', id) : null;
-  const items = id ? await recipeItems(db, recipeId) : [];
   const piece = id ? await pieceOf(db, recipeId) : null;
 
   const writes: Write[] = [
@@ -123,9 +119,7 @@ export async function saveDish(db: Db, id: string | undefined, data: DishData, p
       draft: {
         ...data,
         id: recipeId,
-        cooked_weight_g: null,
         fiber_100g: null,
-        is_favorite: before?.is_favorite ?? false,
       },
     },
   ];
@@ -136,7 +130,6 @@ export async function saveDish(db: Db, id: string | undefined, data: DishData, p
     });
   }
   await saveAll(db, writes);
-  if (items.length) await softDelete(db, 'recipe_items', items.map((i) => i.id));
   if (piece && !(pieceG && pieceG > 0)) await softDelete(db, 'portions', [piece.id]);
   return recipeId;
 }
@@ -149,8 +142,6 @@ export async function deleteFood(db: Db, target: Target) {
     await softDelete(db, 'product_aliases', aliases.map((a) => a.id));
     await softDelete(db, 'products', [target.id]);
   } else {
-    const items = await recipeItems(db, target.id);
-    await softDelete(db, 'recipe_items', items.map((i) => i.id));
     await softDelete(db, 'recipes', [target.id]);
   }
   await softDelete(db, 'portions', portions.map((p) => p.id));

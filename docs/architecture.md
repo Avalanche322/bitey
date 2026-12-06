@@ -22,7 +22,7 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 - **Розрахунок нутрієнтів в одному місці, у TS** (`app/src/shared/domain/calc.ts`), бо він потрібен офлайн. Знімок нутрієнтів у `log_entries` пише клієнт.
 - **Єдиний чат додавання** (`app/src/features/chat/`) для всіх способів додавання: фраза в полі, голос, штрихкод, картка продукту з OFF. Фразу розбирає LLM на сервері (`/parse`); без сервера — детермінований парсер (`shared/domain/parse.ts`). Голос сервер перетворює на текст (`/transcribe`, Whisper), далі той самий шлях. LLM лише ділить фразу на продукти й кількості; пошук у моєму каталозі й грами рахує застосунок (`features/chat/phrase.ts`) — [ADR 0008](adr/0008-local-llm-and-whisper.md). Інші екрани передають обраний продукт у чат через `shared/lib/draft.tsx`. Нічого не записується без «Записати».
 - **HTTPS:** `tailscale serve` видає валідний сертифікат `*.ts.net`, тож iOS ATS не блокує запити. Публічного доступу немає. Адреса сервера вшита в збірку застосунку, підключення автоматичне.
-- **Акаунти:** логін і пароль, сесійний токен у Keychain, усі дані прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)).
+- **Акаунти:** логін і пароль, сесійний токен у Keychain, щоденник, цілі й профіль прив'язані до `user_id` ([ADR 0007](adr/0007-accounts-and-auth.md)), а продукти й страви — одна спільна база ([ADR 0011](adr/0011-shared-foods.md)).
 
 ## Open Food Facts: API замість дампу
 
@@ -97,7 +97,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph App["app/src"]
-    UI["features/*<br/>Головний екран · Чат додавання · Меню ☰ ·<br/>Мої продукти · Налаштування"]
+    UI["features/*<br/>Головний екран · Чат додавання · Меню ☰ ·<br/>Продукти · Налаштування"]
     Domain["shared/domain/<br/>calc · dates · parse · types"]
     Repo["shared/db/<br/>SQL-схема + репозиторії"]
     Sync["shared/sync/ + features/sync/<br/>dirty-рядки · push/pull · курсор"]
@@ -133,14 +133,12 @@ erDiagram
   PRODUCTS ||--o{ PRODUCT_ALIASES : "має синоніми"
   PRODUCTS ||--o{ PORTIONS : "має порції"
   RECIPES  ||--o{ PORTIONS : "має порції"
-  RECIPES  ||--|{ RECIPE_ITEMS : "складається з"
-  PRODUCTS ||--o{ RECIPE_ITEMS : "входить у"
   PRODUCTS ||--o{ LOG_ENTRIES : "записано"
   RECIPES  ||--o{ LOG_ENTRIES : "записано"
   CATALOG_PRODUCTS ||--o| PRODUCTS : "adopt (копія)"
   USERS ||--o{ SESSIONS : "входи"
-  USERS ||--o{ PRODUCTS : "власник"
-  USERS ||--o{ RECIPES : "власник"
+  USERS ||--o{ PRODUCTS : "автор"
+  USERS ||--o{ RECIPES : "автор"
   USERS ||--o{ LOG_ENTRIES : "власник"
 
   USERS {
@@ -157,7 +155,7 @@ erDiagram
 
   PRODUCTS {
     uuid id PK
-    text name "моя назва (uk)"
+    text name "назва (uk)"
     text original_name
     numeric kcal_100g
     numeric protein_100g
@@ -187,17 +185,10 @@ erDiagram
   RECIPES {
     uuid id PK
     text name
-    numeric kcal_100g "вписані вручну"
+    numeric kcal_100g "з меню, етикетки чи інтернету"
     numeric protein_100g
     numeric fat_100g
     numeric carbs_100g
-    numeric cooked_weight_g "лише для старих страв з інгредієнтів"
-  }
-  RECIPE_ITEMS {
-    uuid id PK
-    uuid recipe_id FK
-    uuid product_id FK
-    numeric raw_grams
   }
   LOG_ENTRIES {
     uuid id PK
@@ -233,7 +224,7 @@ erDiagram
   }
 ```
 
-`PROFILE` (зріст, вага, вік, стать, активність), `GOALS` та решта зв'язків «власник» на діаграмі скорочені. Усі таблиці, крім `CATALOG_PRODUCTS`, `USERS` і `SESSIONS`, синхронізуються і мають `user_id`, `updated_at`, `deleted_at`, `server_seq`.
+`PROFILE` (зріст, вага, вік, стать, активність), `GOALS` та решта зв'язків «власник» на діаграмі скорочені. Усі таблиці, крім `CATALOG_PRODUCTS`, `USERS` і `SESSIONS`, синхронізуються і мають `user_id`, `updated_at`, `deleted_at`, `server_seq`. Продукти, синоніми, страви й порції спільні для всіх, і `user_id` там лише автор ([ADR 0011](adr/0011-shared-foods.md)).
 
 ### 4. Сценарій: продукт за штрихкодом → запис
 
@@ -261,7 +252,7 @@ sequenceDiagram
       S->>C: INSERT кеш
     end
     S-->>A: продукт (pl/uk/en)
-    U->>A: adopt: моя назва, синоніми, порція
+    U->>A: adopt: назва, синоніми, порція
     A->>L: INSERT products, aliases, portions (dirty)
   end
   A->>U: Чат: продукт + грами
@@ -323,12 +314,12 @@ sequenceDiagram
 
 ## Модель даних: опис
 
-Синхронізовані таблиці мають спільні поля: `id uuid`, `user_id` (власник, лише на сервері), `created_at`, `updated_at`, `deleted_at`, `server_seq`.
+Синхронізовані таблиці мають спільні поля: `id uuid`, `user_id` (лише на сервері: власник приватного рядка або автор спільного), `created_at`, `updated_at`, `deleted_at`, `server_seq`.
 - `users`, `sessions`: акаунти й сесії ([ADR 0007](adr/0007-accounts-and-auth.md)); не синхронізуються
 - `products`: назва (моя, українською), оригінальна назва, ккал/білки/жири/вуглеводи/клітковина на 100 г, `source` (manual/off/web), `barcode`, `off_code`, `source_url` (сторінка, з якої взято значення)
 - `product_aliases`: синонім → product_id (знадобиться для голосу; уже зараз використовується в пошуку)
 - `portions`: «моя порція» → product_id або recipe_id, грами
-- `recipes`: назва й ккал/Б/Ж/В на 100 г, вписані вручну; вага штуки — порція «шт» у `portions`. `recipe_items` і `cooked_weight_g` лишились від страв, складених з інгредієнтів (у застосунку цього більше немає): у такої страви значення на 100 г порожні й рахуються зі складу, доки її не збережуть знову
+- `recipes`: страва — назва й ккал/Б/Ж/В на 100 г, як у продукту; вага штуки — порція «шт» у `portions`. Інгредієнтів немає: таблицю `recipe_items` і `cooked_weight_g` прибрано міграцією 0012
 - `log_entries`: дата (локальний день), прийом їжі, посилання на продукт або страву, грами, **знімок нутрієнтів**
 - `goals` (ккал і Б/Ж/В з датою початку дії) та `profile` (стать, дата народження, зріст, вага, активність, мета, темп і бажана вага — для персональної норми, [ADR 0009](adr/0009-calorie-norm.md))
 
@@ -356,7 +347,7 @@ traking-calories/
 ## Структура застосунку
 
 - `src/app/` — лише маршрути expo-router: кожен файл реекспортує екран своєї фічі (`export { default } from '@/features/foods/add-screen'`), `_layout.tsx` складає провайдери й стек.
-- `src/features/<фіча>/` — екрани, компоненти й хуки однієї фічі: `auth` (вхід, сесія), `sync` (провайдер синхронізації), `catalog` (сторінка OFF, сканер), `foods` (мої продукти, страви, додавання), `chat` (чат додавання, розбір фрази), `log` (запис журналу), `settings` (профіль, норма), `home` (головний екран, календар, меню).
+- `src/features/<фіча>/` — екрани, компоненти й хуки однієї фічі: `auth` (вхід, сесія), `sync` (провайдер синхронізації), `catalog` (сторінка OFF, сканер), `foods` (продукти, страви, додавання), `chat` (чат додавання, розбір фрази), `log` (запис журналу), `settings` (профіль, норма), `home` (головний екран, календар, меню).
 - `src/shared/` — те, що не належить жодній фічі: `api` (клієнт сервера), `db` (SQLite: схема, репозиторій, запити, хуки `useDb`/`useData`), `domain` (розрахунки, дати, розбір фраз), `sync` (рушій push/pull без React), `ui` (кіт компонентів, тема, лого), `lib` (навігація, чернетка запису).
 - Правила перевіряє `src/structure.test.ts`: `shared/` не імпортує фічі й маршрути; фіча бере лише `shared/` і фічі раніше в порядку `auth → sync → catalog → foods → chat → log → settings → home`, тож циклів між фічами немає.
 - Імпорти між папками — через `@/…`, усередині однієї папки — `./…`.

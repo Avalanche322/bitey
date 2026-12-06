@@ -34,17 +34,17 @@ def search(
     limit: int = Query(default=20, ge=1, le=50),
 ) -> Any:
     """Search Open Food Facts (all countries), cached on the server."""
-    return catalog.search(session, user.id, off, q, limit)
+    return catalog.search(session, off, q, limit)
 
 
 @router.get("/barcode/{code}", response_model=CatalogProductRead)
 def barcode(code: str, session: SessionDep, user: CurrentUser, off: OffDep) -> Any:
-    return catalog.by_barcode(session, user.id, off, code)
+    return catalog.by_barcode(session, off, code)
 
 
 @router.post("/{code}/adopt", response_model=AdoptResponse, status_code=status.HTTP_201_CREATED)
 def adopt(code: str, body: AdoptRequest, session: SessionDep, user: CurrentUser) -> Any:
-    """Copy a catalog product into my products, with my name, aliases and portions."""
+    """Copy a catalog product into the shared products, with a name, aliases and portions."""
     return catalog.adopt(session, user.id, code, body)
 
 

@@ -42,7 +42,6 @@ export interface Product extends SyncFields, Per100 {
   off_code: string | null;
   /** The page the values were read from, for source 'web'. */
   source_url: string | null;
-  is_favorite: boolean;
 }
 
 export interface ProductAlias extends SyncFields {
@@ -50,22 +49,14 @@ export interface ProductAlias extends SyncFields {
   alias: string;
 }
 
+/** A dish: a name and its values per 100 g. The weight of one piece is a portion «шт». */
 export interface Recipe extends SyncFields {
   name: string;
-  cooked_weight_g: number | null;
-  is_favorite: boolean;
-  /** A dish without ingredients: its values per 100 g typed by hand. null when counted from ingredients. */
-  kcal_100g: number | null;
-  protein_100g: number | null;
-  fat_100g: number | null;
-  carbs_100g: number | null;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
   fiber_100g: number | null;
-}
-
-export interface RecipeItem extends SyncFields {
-  recipe_id: string;
-  product_id: string;
-  raw_grams: number;
 }
 
 export interface Portion extends SyncFields {
@@ -113,7 +104,6 @@ export interface TableRows {
   products: Product;
   product_aliases: ProductAlias;
   recipes: Recipe;
-  recipe_items: RecipeItem;
   portions: Portion;
   log_entries: LogEntry;
   goals: Goal;
@@ -127,7 +117,6 @@ export const SYNC_TABLES: readonly TableName[] = [
   'products',
   'product_aliases',
   'recipes',
-  'recipe_items',
   'portions',
   'log_entries',
   'goals',

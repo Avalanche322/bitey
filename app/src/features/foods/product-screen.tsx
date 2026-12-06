@@ -1,7 +1,7 @@
 /**
  * Product card. Opens as:
  *   ?id=…       edit one of my products
- *   ?code=…     an Open Food Facts product → "Зберегти в мої продукти" (adopt, done locally)
+ *   ?code=…     an Open Food Facts product → "Зберегти в продукти" (adopt, done locally)
  *   ?barcode=…  new product typed from the label, barcode prefilled
  *   ?web=…      new product filled from a web find, to check against the label
  *               (docs/adr/0010-web-search.md); saving hands it to whoever asked for it
@@ -11,7 +11,7 @@ import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 
 import { siteOf, webFindFor } from '@/features/catalog/web-finds';
 import { defaultGrams, aliasesFor, portionsFor, productFood } from '@/shared/db/queries';
@@ -39,7 +39,6 @@ interface Form {
   off_code: string | null;
   source: ProductSource;
   source_url: string | null;
-  is_favorite: boolean;
   aliases: string;
   image_url: string | null;
   per_ml: boolean;
@@ -57,7 +56,6 @@ const empty: Form = {
   off_code: null,
   source: 'manual',
   source_url: null,
-  is_favorite: false,
   aliases: '',
   image_url: null,
   per_ml: false,
@@ -96,7 +94,6 @@ export default function ProductScreen() {
             off_code: p.off_code,
             source: p.source,
             source_url: p.source_url,
-            is_favorite: p.is_favorite,
             aliases: aliases.map((a) => a.alias).join(', '),
           });
           setPortions(stored.map((s) => ({ key: s.id, id: s.id, name: s.name, grams: numberText(s.grams) })));
@@ -178,7 +175,6 @@ export default function ProductScreen() {
         barcode: form.barcode.trim() || null,
         off_code: form.off_code,
         source_url: form.source_url,
-        is_favorite: form.is_favorite,
       },
       form.aliases.split(','),
       portions,
@@ -195,7 +191,7 @@ export default function ProductScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Видалити продукт?', 'Записи в журналі залишаться.', [
+    Alert.alert('Видалити продукт?', 'Він зникне для всіх. Записи в журналі залишаться.', [
       { text: 'Скасувати', style: 'cancel' },
       {
         text: 'Видалити',
@@ -211,7 +207,7 @@ export default function ProductScreen() {
   return (
     <Screen edges={[]}>
       <Stack.Screen
-        options={{ title: params.id ? 'Мій продукт' : params.code ? 'Open Food Facts' : params.web ? 'З інтернету' : 'Новий продукт' }}
+        options={{ title: params.id ? 'Продукт' : params.code ? 'Open Food Facts' : params.web ? 'З інтернету' : 'Новий продукт' }}
       />
       {params.web ? (
         <Text style={{ color: t.warn, fontSize: 14 }}>
@@ -223,17 +219,13 @@ export default function ProductScreen() {
       ) : null}
       {form.original_name ? <Label muted>{form.original_name}</Label> : null}
       <Card>
-        <Field label="Моя назва" value={form.name} onChangeText={(name) => set({ name })} placeholder="Молоко 2%" />
+        <Field label="Назва" value={form.name} onChangeText={(name) => set({ name })} placeholder="Молоко 2%" />
         <Field
           label="Синоніми через кому (для пошуку, пізніше — для голосу)"
           value={form.aliases}
           onChangeText={(aliases) => set({ aliases })}
           placeholder="молоко, молочко"
         />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Label>Улюблений</Label>
-          <Switch value={form.is_favorite} onValueChange={(is_favorite) => set({ is_favorite })} />
-        </View>
       </Card>
 
       <SectionHeader>На {unit}</SectionHeader>
@@ -249,12 +241,12 @@ export default function ProductScreen() {
         {form.per_ml ? <Label muted>Значення на 100 мл: у записі 1 мл рахується як 1 г.</Label> : null}
       </Card>
 
-      <SectionHeader>Мої порції</SectionHeader>
+      <SectionHeader>Порції</SectionHeader>
       <Card>
         <PortionsEditor value={portions} onChange={setPortions} />
       </Card>
 
-      <Button title={params.id ? 'Зберегти' : 'Зберегти в мої продукти'} onPress={save} disabled={!valid} />
+      <Button title={params.id ? 'Зберегти' : 'Зберегти в продукти'} onPress={save} disabled={!valid} />
       {params.id ? <Button title="Видалити продукт" kind="danger" onPress={remove} /> : null}
       {form.source === 'off' ? <Label muted>Дані: Open Food Facts (ODbL)</Label> : null}
       {form.source === 'web' && form.source_url ? (

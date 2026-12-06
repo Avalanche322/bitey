@@ -26,7 +26,6 @@ interface Candidate {
   id: string;
   name: string;
   text: string;
-  favorite: boolean;
 }
 
 async function candidates(db: Db): Promise<Candidate[]> {
@@ -43,9 +42,8 @@ async function candidates(db: Db): Promise<Candidate[]> {
       id: p.id,
       name: p.name,
       text: `${p.name} ${p.original_name ?? ''} ${aliasText.get(p.id) ?? ''}`,
-      favorite: p.is_favorite,
     })),
-    ...recipes.map((r) => ({ kind: 'recipe' as const, id: r.id, name: r.name, text: r.name, favorite: r.is_favorite })),
+    ...recipes.map((r) => ({ kind: 'recipe' as const, id: r.id, name: r.name, text: r.name })),
   ];
 }
 
@@ -63,9 +61,7 @@ function rank(item: PhraseItem, all: readonly Candidate[]) {
     .filter((x) => x.score > 0)
     .sort(
       (a, b) =>
-        b.score - a.score ||
-        Number(b.c.favorite) - Number(a.c.favorite) ||
-        a.c.name.length - b.c.name.length,
+        b.score - a.score || a.c.name.length - b.c.name.length,
     )
     .map((x) => x.c);
 }

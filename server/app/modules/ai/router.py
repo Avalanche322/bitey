@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.modules.ai.errors import AiUnavailable
-from app.modules.ai.hints import my_food_names
+from app.modules.ai.hints import food_names
 from app.modules.ai.journal import remember as _remember
 from app.modules.ai.llm import LlmClient, get_llm_client
 from app.modules.ai.schemas import ParseRequest, ParseResponse, TranscribeResponse
@@ -48,7 +48,7 @@ def transcribe(audio: UploadFile, session: SessionDep, user: CurrentUser, stt: S
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty recording")
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Recording is too long")
-    names = my_food_names(session, user.id, get_settings().ai_hint_names)
+    names = food_names(session, get_settings().ai_hint_names)
     session.rollback()  # don't hold a database connection while Whisper listens
     said = f"{len(data) // 1024} KB {audio.content_type or ''}".strip()
     started = time.monotonic()

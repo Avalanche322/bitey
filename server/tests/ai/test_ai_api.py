@@ -169,11 +169,12 @@ def test_parse_puts_the_number_before_the_unit(client, models, said, sent):
     assert user_message == f"Фраза: {sent}"
 
 
-def test_transcribe_prompts_only_with_my_own_foods(client, other_client, models):
-    other_client.post("/api/v1/products", json={"name": "Чужий сир", "kcal_100g": 100})
+def test_transcribe_prompts_with_the_shared_foods(client, other_client, models):
+    # Foods are one base for everyone (docs/adr/0011), so another user's product is a hint too.
+    other_client.post("/api/v1/products", json={"name": "Сир Кремез", "kcal_100g": 100})
     route = models.post(STT_URL).mock(return_value=httpx.Response(200, json={"text": "сир"}))
     client.post("/api/v1/transcribe", files={"audio": ("a.m4a", b"x", "audio/m4a")})
-    assert "Чужий".encode() not in route.calls.last.request.content
+    assert "Кремез".encode() in route.calls.last.request.content
 
 
 def test_parse_and_transcribe_are_remembered_for_their_user(client, models):

@@ -33,7 +33,7 @@ export default function RootLayout() {
                 <Stack.Screen name="catalog" options={{ title: 'Open Food Facts' }} />
                 <Stack.Screen name="web" options={{ title: 'Пошук в інтернеті' }} />
                 <Stack.Screen name="recipe" options={{ title: 'Страва' }} />
-                <Stack.Screen name="mine" options={{ title: 'Мої продукти й страви' }} />
+                <Stack.Screen name="mine" options={{ title: 'Продукти й страви' }} />
                 <Stack.Screen name="settings" options={{ title: 'Налаштування' }} />
                 <Stack.Screen
                   name="entry/[id]"

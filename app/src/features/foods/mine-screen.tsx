@@ -1,4 +1,4 @@
-/** "Мої продукти": my products and recipes, search, create, edit. */
+/** «Продукти й страви»: the products and dishes shared by all users (docs/adr/0011), search, create, edit. */
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -22,9 +22,9 @@ export default function Mine() {
     useData(
       async (db) => {
         if (query.trim()) return (await searchMine(db, query)).filter((f) => f.kind === kind);
-        if (kind === 'product') return (await list(db, 'products', { orderBy: 'is_favorite DESC, name' })).map(productFood);
-        const recipes = await list(db, 'recipes', { orderBy: 'is_favorite DESC, name' });
-        return Promise.all(recipes.map((r) => recipeFood(db, r)));
+        if (kind === 'product') return (await list(db, 'products', { orderBy: 'name' })).map(productFood);
+        const recipes = await list(db, 'recipes', { orderBy: 'name' });
+        return recipes.map((r) => recipeFood(r));
       },
       [kind, query],
     ) ?? [];
@@ -69,7 +69,7 @@ export default function Mine() {
           foods.map((f, i) => (
             <View key={f.id}>
               {i > 0 ? <Separator /> : null}
-              <Row title={`${f.isFavorite ? '★ ' : ''}${f.name}`} subtitle={`${kcal(f.per100.kcal_100g)} ккал / 100 г`} onPress={() => open(f)} />
+              <Row title={f.name} subtitle={`${kcal(f.per100.kcal_100g)} ккал / 100 г`} onPress={() => open(f)} />
             </View>
           ))
         )}

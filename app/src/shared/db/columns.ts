@@ -1,13 +1,12 @@
 import type { TableName } from '@/shared/domain/types';
 
-/** Data columns per table (besides the sync columns). Booleans are 0/1 in SQLite. */
+/** Data columns per table (besides the sync columns). */
 export const COLUMNS: Record<TableName, readonly string[]> = {
   products: ['name', 'original_name', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g',
-    'fiber_100g', 'source', 'barcode', 'off_code', 'source_url', 'is_favorite'],
+    'fiber_100g', 'source', 'barcode', 'off_code', 'source_url'],
   product_aliases: ['product_id', 'alias'],
-  recipes: ['name', 'cooked_weight_g', 'is_favorite', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g',
+  recipes: ['name', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g',
     'fiber_100g'],
-  recipe_items: ['recipe_id', 'product_id', 'raw_grams'],
   portions: ['product_id', 'recipe_id', 'name', 'grams'],
   log_entries: ['day', 'meal', 'product_id', 'recipe_id', 'name_snapshot', 'grams', 'kcal',
     'protein', 'fat', 'carbs', 'fiber', 'source'],
@@ -16,5 +15,4 @@ export const COLUMNS: Record<TableName, readonly string[]> = {
     'target_weight_kg'],
 };
 
-export const BOOLEAN_COLUMNS = new Set(['is_favorite']);
 export const SYNC_COLUMNS = ['id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;

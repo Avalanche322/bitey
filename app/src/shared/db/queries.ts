@@ -1,5 +1,5 @@
 /** Reads the screens need, built on the generic repository. */
-import { forGrams, recipePer100, rounded, typedPer100 } from '@/shared/domain/calc';
+import { forGrams, rounded } from '@/shared/domain/calc';
 import type {
   Goal,
   LogEntry,
@@ -10,7 +10,6 @@ import type {
   Product,
   Profile,
   Recipe,
-  RecipeItem,
 } from '@/shared/domain/types';
 import { matchedWords } from '@/shared/domain/parse';
 
@@ -23,11 +22,10 @@ export interface Food {
   id: string;
   name: string;
   per100: Per100;
-  isFavorite: boolean;
 }
 
 export function productFood(p: Product): Food {
-  return { kind: 'product', id: p.id, name: p.name, per100: p, isFavorite: p.is_favorite };
+  return { kind: 'product', id: p.id, name: p.name, per100: p };
 }
 
 export async function entriesForDay(db: Db, day: string): Promise<LogEntry[]> {
@@ -62,24 +60,8 @@ export async function productByBarcode(db: Db, code: string): Promise<Product | 
   return rows[0] ?? null;
 }
 
-export async function recipeItems(db: Db, recipeId: string): Promise<RecipeItem[]> {
-  return list(db, 'recipe_items', { where: 'recipe_id = ?', params: [recipeId], orderBy: 'created_at' });
-}
-
-export async function recipeFood(db: Db, recipe: Recipe): Promise<Food> {
-  const items = await recipeItems(db, recipe.id);
-  const parts = [];
-  for (const item of items) {
-    const product = await getById(db, 'products', item.product_id);
-    if (product) parts.push({ per100: product as Per100, rawGrams: item.raw_grams });
-  }
-  return {
-    kind: 'recipe',
-    id: recipe.id,
-    name: recipe.name,
-    per100: typedPer100(recipe) ?? recipePer100(parts, recipe.cooked_weight_g),
-    isFavorite: recipe.is_favorite,
-  };
+export function recipeFood(recipe: Recipe): Food {
+  return { kind: 'recipe', id: recipe.id, name: recipe.name, per100: recipe };
 }
 
 export async function foodById(db: Db, kind: Food['kind'], id: string): Promise<Food | null> {
@@ -88,7 +70,7 @@ export async function foodById(db: Db, kind: Food['kind'], id: string): Promise<
     return p ? productFood(p) : null;
   }
   const r = await getById(db, 'recipes', id);
-  return r ? recipeFood(db, r) : null;
+  return r ? recipeFood(r) : null;
 }
 
 export async function portionsFor(db: Db, food: Pick<Food, 'kind' | 'id'>): Promise<Portion[]> {
@@ -109,9 +91,9 @@ const norm = (s: string) => s.toLocaleLowerCase('uk').normalize('NFC').trim();
 export async function searchMine(db: Db, query: string): Promise<Food[]> {
   const words = norm(query).split(/\s+/).filter(Boolean);
   const [products, aliases, recipes] = await Promise.all([
-    list(db, 'products', { orderBy: 'is_favorite DESC, name' }),
+    list(db, 'products', { orderBy: 'name' }),
     list(db, 'product_aliases', {}),
-    list(db, 'recipes', { orderBy: 'is_favorite DESC, name' }),
+    list(db, 'recipes', { orderBy: 'name' }),
   ]);
   const aliasText = new Map<string, string>();
   for (const a of aliases) aliasText.set(a.product_id, `${aliasText.get(a.product_id) ?? ''} ${a.alias}`);
@@ -124,7 +106,7 @@ export async function searchMine(db: Db, query: string): Promise<Food[]> {
   const foods: Food[] = products
     .filter((p) => matches(`${p.name} ${p.original_name ?? ''} ${aliasText.get(p.id) ?? ''}`))
     .map(productFood);
-  for (const r of recipes.filter((r) => matches(r.name))) foods.push(await recipeFood(db, r));
+  for (const r of recipes.filter((r) => matches(r.name))) foods.push(recipeFood(r));
   // Names that start with the query first.
   return foods.sort((a, b) => Number(!norm(a.name).startsWith(words[0] ?? '')) - Number(!norm(b.name).startsWith(words[0] ?? '')));
 }
@@ -216,6 +198,5 @@ export function entryAsFood(e: LogEntry): Food {
       carbs_100g: e.carbs * k,
       fiber_100g: e.fiber === null ? null : e.fiber * k,
     },
-    isFavorite: false,
   };
 }

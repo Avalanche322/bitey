@@ -33,7 +33,6 @@ async function addProduct(db: Awaited<ReturnType<typeof openTestDb>>) {
     source: 'manual',
     barcode: null,
     off_code: null, source_url: null,
-    is_favorite: false,
   });
 }
 

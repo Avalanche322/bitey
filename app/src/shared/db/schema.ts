@@ -105,6 +105,24 @@ ALTER TABLE recipes ADD COLUMN fat_100g REAL;
 ALTER TABLE recipes ADD COLUMN carbs_100g REAL;
 ALTER TABLE recipes ADD COLUMN fiber_100g REAL;
 `,
+  // 5: products and dishes became one base for all users (docs/adr/0011-shared-foods.md): pull
+  // everything again once, to get what others added before this version.
+  `
+DELETE FROM meta WHERE key = 'sync_cursor';
+`,
+  // 6: favorites removed: in a shared base they were everyone's at once.
+  `
+ALTER TABLE products DROP COLUMN is_favorite;
+ALTER TABLE recipes DROP COLUMN is_favorite;
+`,
+  // 7: a dish is a name and its values per 100 g; ingredients and the cooked weight go.
+  `
+DROP TABLE recipe_items;
+ALTER TABLE recipes DROP COLUMN cooked_weight_g;
+UPDATE recipes SET kcal_100g = COALESCE(kcal_100g, 0), protein_100g = COALESCE(protein_100g, 0),
+  fat_100g = COALESCE(fat_100g, 0), carbs_100g = COALESCE(carbs_100g, 0)
+  WHERE kcal_100g IS NULL OR protein_100g IS NULL OR fat_100g IS NULL OR carbs_100g IS NULL;
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

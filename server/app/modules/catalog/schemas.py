@@ -57,7 +57,6 @@ class AdoptRequest(Fields):
     name: str | None = Field(default=None, min_length=1)
     aliases: list[str] = Field(default_factory=list)
     portions: list[AdoptPortion] = Field(default_factory=list)
-    is_favorite: bool = False
 
 
 class AdoptResponse(BaseModel):

@@ -1,7 +1,6 @@
 /**
  * A dish: a name, its values per 100 g (from a menu, a label or the web) and, if it comes in
- * pieces, how much one piece weighs. No ingredients: a dish made of them earlier opens with
- * the values they gave and keeps those from the next save on.
+ * pieces, how much one piece weighs. No ingredients.
  */
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -42,7 +41,7 @@ export default function RecipeScreen() {
     (async () => {
       const r = await getById(db, 'recipes', id);
       if (!r) return;
-      const { per100 } = await recipeFood(db, r);
+      const { per100 } = recipeFood(r);
       const piece = await pieceOf(db, id);
       setForm({
         name: r.name,
@@ -72,7 +71,7 @@ export default function RecipeScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Видалити страву?', 'Записи в журналі залишаться.', [
+    Alert.alert('Видалити страву?', 'Вона зникне для всіх. Записи в журналі залишаться.', [
       { text: 'Скасувати', style: 'cancel' },
       {
         text: 'Видалити',
@@ -86,7 +85,7 @@ export default function RecipeScreen() {
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: id ? 'Моя страва' : 'Нова страва' }} />
+      <Stack.Screen options={{ title: id ? 'Страва' : 'Нова страва' }} />
       <Card>
         <Field label="Назва" value={form.name} onChangeText={(v) => set({ name: v })} placeholder="Сирники" />
         <Field

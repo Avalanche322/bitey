@@ -13,14 +13,14 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 const per100 = { protein_100g: 0, fat_100g: 0, carbs_100g: 0, fiber_100g: null, barcode: null, off_code: null, source_url: null };
-const product = (name: string, kcal: number, is_favorite = false) =>
-  save(db, 'products', { name, original_name: null, kcal_100g: kcal, source: 'manual' as const, is_favorite, ...per100 });
+const product = (name: string, kcal: number) =>
+  save(db, 'products', { name, original_name: null, kcal_100g: kcal, source: 'manual' as const, ...per100 });
 
 describe('resolvePhrase', () => {
   it('finds my foods by inflected words and converts amounts', async () => {
     const egg = await product('Яйце куряче', 155);
     await save(db, 'portions', { product_id: egg.id, recipe_id: null, name: '1 шт', grams: 55 });
-    const oats = await product('Вівсянка', 370, true);
+    const oats = await product('Вівсянка', 370);
 
     const [eggs, porridge] = await resolvePhrase(db, '2 яйця і вівсянки 60 г');
     expect(eggs.food?.id).toBe(egg.id);
@@ -40,12 +40,13 @@ describe('resolvePhrase', () => {
     expect((await resolvePhrase(db, 'mleko 200 мл'))[0]).toMatchObject({ grams: 200 });
   });
 
-  it('prefers the closer and favourite match and keeps the rest as alternatives', async () => {
-    await product('Сир твердий', 350);
-    const cottage = await product('Сир кисломолочний', 120, true);
+  it('prefers the closer match and keeps the rest as alternatives', async () => {
+    const hard = await product('Сир твердий', 350);
+    await product('Сир кисломолочний', 120);
     const [cheese] = await resolvePhrase(db, '200 г сиру');
-    expect(cheese.food?.id).toBe(cottage.id);
-    expect(cheese.alternatives.map((f) => f.name)).toEqual(['Сир твердий']);
+    // Same words matched: the shorter name is closer.
+    expect(cheese.food?.id).toBe(hard.id);
+    expect(cheese.alternatives.map((f) => f.name)).toEqual(['Сир кисломолочний']);
   });
 
   it('leaves unknown foods unmatched', async () => {

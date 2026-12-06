@@ -65,7 +65,6 @@ maybe('two devices of one user converge; another user sees none of it', async ()
     source: 'manual',
     barcode: null,
     off_code: null, source_url: null,
-    is_favorite: true,
   });
   await save(phone, 'product_aliases', { product_id: p.id, alias: 'геркулес' });
   await logItems(phone, [{ key: 'a', food: productFood(p), grams: 60 }], '2026-12-04', 'breakfast', 'manual');
@@ -74,7 +73,7 @@ maybe('two devices of one user converge; another user sees none of it', async ()
   expect(await countDirty(phone)).toBe(0);
 
   await syncNow(ipad, api);
-  expect((await getById(ipad, 'products', p.id))?.is_favorite).toBe(true);
+  expect((await getById(ipad, 'products', p.id))?.name).toBe(p.name);
   expect((await entriesForDay(ipad, '2026-12-04'))[0].kcal).toBe(222);
 
   // Edit on the second device, sync back.

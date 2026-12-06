@@ -102,7 +102,6 @@ function offeredFood(c: CatalogProduct, id = newId()): Food {
       carbs_100g: c.carbs_100g,
       fiber_100g: c.fiber_100g,
     },
-    isFavorite: false,
   };
 }
 

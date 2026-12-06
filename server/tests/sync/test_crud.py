@@ -141,23 +141,27 @@ def test_profile_rejects_unknown_goal_and_unsafe_pace(client):
     assert client.post("/api/v1/profile", json={"target_weight_kg": 0}).status_code == 422
 
 
-def test_recipe_with_values_per_100g_and_none(client):
-    """A dish typed from a menu has its own values; one made of ingredients has none."""
+def test_recipe_has_values_per_100g(client):
+    """A dish is a name and its values per 100 g, like a product; macros default to 0."""
     typed = {"name": "Канапка з лососем", "kcal_100g": 250, "protein_100g": 11, "fat_100g": 12,
              "carbs_100g": 24}  # fmt: skip
     resp = client.post("/api/v1/recipes", json=typed)
     assert resp.status_code == 201, resp.text
     got = resp.json()
     assert (got["kcal_100g"], got["protein_100g"], got["fiber_100g"]) == (250, 11, None)
+    assert "cooked_weight_g" not in got
 
-    counted = client.post("/api/v1/recipes", json={"name": "Борщ мій"}).json()
-    assert counted["kcal_100g"] is None and counted["carbs_100g"] is None
+    plain = client.post("/api/v1/recipes", json={"name": "Борщ мій", "kcal_100g": 49}).json()
+    assert (plain["protein_100g"], plain["fat_100g"], plain["carbs_100g"]) == (0, 0, 0)
 
 
 def test_recipe_values_need_kcal_and_no_negatives(client):
-    assert client.post("/api/v1/recipes", json={"name": "x", "protein_100g": 5}).status_code == 422
+    assert client.post("/api/v1/recipes", json={"name": "x"}).status_code == 422
     assert client.post("/api/v1/recipes", json={"name": "x", "kcal_100g": -1}).status_code == 422
-    # PATCH has no cross-field check of its own: the database refuses macros without kcal.
-    recipe = client.post("/api/v1/recipes", json={"name": "x"}).json()
-    resp = client.patch(f"/api/v1/recipes/{recipe['id']}", json={"fat_100g": 3})
+    recipe = client.post("/api/v1/recipes", json={"name": "x", "kcal_100g": 10}).json()
+    resp = client.patch(f"/api/v1/recipes/{recipe['id']}", json={"fat_100g": -3})
     assert resp.status_code == 422
+
+
+def test_recipe_items_are_gone(client):
+    assert client.get("/api/v1/recipe-items").status_code == 404

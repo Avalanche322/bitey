@@ -17,7 +17,7 @@ from app.core.deps import SessionDep
 from app.core.schemas import Schemas
 from app.modules.auth.deps import CurrentUser
 from app.modules.auth.models import User
-from app.modules.sync.ownership import foreign_parent
+from app.modules.sync.registry import SHARED_TABLES
 
 
 def _commit(session: Session) -> None:
@@ -34,18 +34,21 @@ def _commit(session: Session) -> None:
         ) from exc
 
 
-def _check_parents(session: Session, user: User, values: dict[str, Any]) -> None:
-    field = foreign_parent(session, user.id, values)
-    if field is not None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{field}: no such row")
+def _mine_only(model: type[SyncMixin]) -> bool:
+    """Private tables show only the user's rows; foods are shared (docs/adr/0011)."""
+    return model.__tablename__ not in SHARED_TABLES  # type: ignore[attr-defined]
 
 
 def _get_or_404(
     session: Session, model: type[SyncMixin], user: User, item_id: uuid.UUID, deleted: bool
 ):
     row = session.get(model, item_id)
-    # Another user's row is reported exactly like a missing one.
-    if row is None or row.user_id != user.id or (row.deleted_at is not None and not deleted):
+    # Another user's private row is reported exactly like a missing one.
+    if (
+        row is None
+        or (_mine_only(model) and row.user_id != user.id)
+        or (row.deleted_at is not None and not deleted)
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     return row
 
@@ -62,11 +65,9 @@ def crud_router(model: type[SyncMixin], schemas: Schemas, prefix: str, tag: str)
         limit: int = Query(default=100, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
     ) -> Any:
-        stmt = (
-            select(model)
-            .where(model.user_id == user.id)
-            .order_by(model.updated_at.desc(), model.id)
-        )
+        stmt = select(model).order_by(model.updated_at.desc(), model.id)
+        if _mine_only(model):
+            stmt = stmt.where(model.user_id == user.id)
         if not include_deleted:
             stmt = stmt.where(model.deleted_at.is_(None))
         return session.scalars(stmt.limit(limit).offset(offset)).all()
@@ -82,7 +83,6 @@ def crud_router(model: type[SyncMixin], schemas: Schemas, prefix: str, tag: str)
         data = body.model_dump(exclude_none=True)  # type: ignore[attr-defined]
         if "id" in data and session.get(model, data["id"]) is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, detail="Item with this id exists")
-        _check_parents(session, user, data)
         row = model(**data, user_id=user.id)
         session.add(row)
         _commit(session)
@@ -97,7 +97,6 @@ def crud_router(model: type[SyncMixin], schemas: Schemas, prefix: str, tag: str)
     ) -> Any:
         row = _get_or_404(session, model, user, item_id, deleted=False)
         changes = body.model_dump(exclude_unset=True)  # type: ignore[attr-defined]
-        _check_parents(session, user, changes)
         for field, value in changes.items():
             setattr(row, field, value)
         if "updated_at" not in changes or changes["updated_at"] is None:

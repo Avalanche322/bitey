@@ -16,7 +16,7 @@ def test_server_seq_grows_on_update_and_delete(client, product):
 
 
 def test_server_seq_is_global_across_tables(client, product):
-    recipe = client.post("/api/v1/recipes", json={"name": "Борщ"}).json()
+    recipe = client.post("/api/v1/recipes", json={"name": "Борщ", "kcal_100g": 49}).json()
     goal = client.post(
         "/api/v1/goals",
         json={

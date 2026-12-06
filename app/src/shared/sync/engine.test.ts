@@ -61,7 +61,6 @@ const oats = {
   source: 'manual' as const,
   barcode: null,
   off_code: null, source_url: null,
-  is_favorite: false,
 };
 
 let phone: Db & { close(): void };

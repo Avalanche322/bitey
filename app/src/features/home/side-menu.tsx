@@ -105,7 +105,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
 
         {problem ? <Item icon="exclamationmark.triangle" glyph="⚠" label={problem} color={t.danger} onPress={() => go('/settings')} /> : null}
 
-        <Item icon="fork.knife" glyph="◍" label="Мої продукти й страви" onPress={() => go('/mine')} />
+        <Item icon="fork.knife" glyph="◍" label="Продукти й страви" onPress={() => go('/mine')} />
         <Item icon="gearshape" glyph="⚙" label="Налаштування" onPress={() => go('/settings')} />
 
         <Text style={[styles.section, { color: t.muted }]}>Тема</Text>

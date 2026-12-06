@@ -38,7 +38,6 @@ const catalogFood = (c: CatalogProduct): Food => ({
   id: newId(),
   name: c.name_uk ?? c.name,
   per100: { kcal_100g: c.kcal_100g, protein_100g: c.protein_100g, fat_100g: c.fat_100g, carbs_100g: c.carbs_100g, fiber_100g: c.fiber_100g },
-  isFavorite: false,
 });
 
 const isMeal = (m: string | undefined): m is Meal => MEALS.includes(m as Meal);
@@ -115,13 +114,13 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       ) : null}
       {found.length ? (
         <>
-          <SectionHeader>Мої продукти й страви</SectionHeader>
+          <SectionHeader>Продукти й страви</SectionHeader>
           <Card style={{ gap: 0 }}>
             {found.map((f, i) => (
               <View key={`${f.kind}/${f.id}`}>
                 {i > 0 ? <Separator /> : null}
                 <Row
-                  title={`${f.isFavorite ? '★ ' : ''}${f.name}`}
+                  title={f.name}
                   subtitle={`${f.kind === 'recipe' ? 'страва · ' : ''}${kcal(f.per100.kcal_100g)} ккал / 100 г`}
                   onPress={() => onPick({ food: f, grams: 0 })}
                 />
@@ -203,7 +202,7 @@ function Amount({
       <Text style={{ color: t.text, fontSize: 20, fontWeight: '600' }}>{food.name}</Text>
       {picked.catalog ? (
         <Text style={{ color: t.warn, fontSize: 13 }}>
-          {`з Open Food Facts${picked.catalog.brand ? ` · ${picked.catalog.brand}` : ''}; збережеться в «Мої продукти»`}
+          {`з Open Food Facts${picked.catalog.brand ? ` · ${picked.catalog.brand}` : ''}; збережеться в «Продукти й страви»`}
         </Text>
       ) : null}
       {picked.catalog ? <Button title="Сторінка продукту" kind="plain" onPress={() => openCatalog(picked.catalog!)} /> : null}

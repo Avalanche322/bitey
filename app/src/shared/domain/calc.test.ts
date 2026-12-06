@@ -4,7 +4,6 @@ import {
   dailyGoal,
   DEFAULT_GOAL,
   goalOn,
-  recipePer100,
   round1,
   rounded,
   planGoal,
@@ -37,26 +36,6 @@ describe('sum', () => {
   });
   it('is empty-safe', () => {
     expect(sum([])).toEqual({ kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: null });
-  });
-});
-
-describe('recipePer100', () => {
-  const parts = [
-    { per100: oats, rawGrams: 100 },
-    { per100: milk, rawGrams: 300 },
-  ];
-  it('divides by the cooked weight', () => {
-    // 370 + 180 = 550 kcal in a 500 g pot
-    expect(recipePer100(parts, 500).kcal_100g).toBeCloseTo(110);
-  });
-  it('falls back to the raw total weight', () => {
-    expect(recipePer100(parts, null).kcal_100g).toBeCloseTo(137.5);
-  });
-  it('fiber of known parts only', () => {
-    expect(recipePer100(parts, 500).fiber_100g).toBeCloseTo(2);
-  });
-  it('empty recipe is zero, not NaN', () => {
-    expect(recipePer100([], null).kcal_100g).toBe(0);
   });
 });
 

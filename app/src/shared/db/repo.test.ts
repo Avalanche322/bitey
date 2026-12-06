@@ -17,16 +17,19 @@ import {
   countDirty,
   dirtyRows,
   getById,
+  getMeta,
   list,
   markPushed,
   nextTimestamp,
   save,
   saveAll,
+  setMeta,
   softDelete,
 } from './repo';
+import { MIGRATIONS, migrate } from './schema';
 import { openTestDb } from './testing';
 
-const counted = { kcal_100g: null, protein_100g: null, fat_100g: null, carbs_100g: null, fiber_100g: null };
+const dish = { kcal_100g: 120, protein_100g: 4, fat_100g: 2, carbs_100g: 20, fiber_100g: null };
 
 let db: Db & { close(): void };
 beforeEach(async () => {
@@ -45,7 +48,6 @@ const oats = {
   source: 'manual' as const,
   barcode: '5900000000001',
   off_code: null, source_url: null,
-  is_favorite: true,
 };
 
 describe('local writes', () => {
@@ -53,7 +55,7 @@ describe('local writes', () => {
     const p = await save(db, 'products', oats, new Date('2026-12-04T08:00:00Z'));
     expect(p.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(p.created_at).toBe('2026-12-04T08:00:00.000Z');
-    expect(p.is_favorite).toBe(true);
+    expect(p.barcode).toBe('5900000000001');
     expect(await countDirty(db)).toBe(1);
   });
 
@@ -88,6 +90,16 @@ describe('local writes', () => {
 });
 
 describe('sync bookkeeping', () => {
+  it('pulls everything again once after foods became shared (migration 5)', async () => {
+    await setMeta(db, 'sync_cursor', '120');
+    await db.execAsync(MIGRATIONS[4]);
+    expect(await getMeta(db, 'sync_cursor')).toBeNull();
+
+    await setMeta(db, 'sync_cursor', '130');
+    await migrate(db); // already applied: kept
+    expect(await getMeta(db, 'sync_cursor')).toBe('130');
+  });
+
   it('markPushed clears dirty only for the version that was pushed', async () => {
     const p = await save(db, 'products', oats);
     const pushed = (await dirtyRows(db, 'products', 10))[0];
@@ -115,7 +127,7 @@ describe('sync bookkeeping', () => {
     expect(await applyRemote(db, 'products', remote())).toBe('inserted');
     const p = await getById(db, 'products', remote().id);
     expect(p?.updated_at).toBe('2026-12-01T10:00:00.123Z');
-    expect(p?.is_favorite).toBe(true);
+    expect(p?.barcode).toBe('5900000000001');
     expect(await countDirty(db)).toBe(0);
   });
 
@@ -138,8 +150,8 @@ describe('queries', () => {
   it('searches names, original names and aliases case-insensitively in Cyrillic', async () => {
     const p = await save(db, 'products', oats);
     await save(db, 'product_aliases', { product_id: p.id, alias: 'геркулес' });
-    await save(db, 'products', { ...oats, name: 'Молоко 2%', original_name: 'Mleko', barcode: null, is_favorite: false });
-    await save(db, 'recipes', { name: 'Вівсяна каша', cooked_weight_g: null, is_favorite: false, ...counted });
+    await save(db, 'products', { ...oats, name: 'Молоко 2%', original_name: 'Mleko', barcode: null });
+    await save(db, 'recipes', { name: 'Вівсяна каша', ...dish });
 
     expect((await searchMine(db, 'ГЕРКУЛЕС')).map((f) => f.name)).toEqual(['Вівсянка']);
     expect((await searchMine(db, 'mleko')).map((f) => f.name)).toEqual(['Молоко 2%']);
@@ -157,12 +169,10 @@ describe('queries', () => {
     expect((await entriesForDay(db, '2026-12-04'))[0].kcal).toBe(222);
   });
 
-  it('recipe nutrients come from ingredients and the cooked weight', async () => {
-    const p = await save(db, 'products', oats);
-    const r = await save(db, 'recipes', { name: 'Каша', cooked_weight_g: 300, is_favorite: false, ...counted });
-    await save(db, 'recipe_items', { recipe_id: r.id, product_id: p.id, raw_grams: 100 });
+  it('a dish is found with its own values per 100 g', async () => {
+    await save(db, 'recipes', { name: 'Каша', ...dish });
     const [food] = await searchMine(db, 'каша');
-    expect(food.per100.kcal_100g).toBeCloseTo(370 / 3);
+    expect(food).toMatchObject({ kind: 'recipe', per100: { kcal_100g: 120, carbs_100g: 20 } });
   });
 
   it('recent items, barcode lookup and copying a meal', async () => {

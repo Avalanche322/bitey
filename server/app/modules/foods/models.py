@@ -40,7 +40,6 @@ class Product(SyncMixin, Base):
     off_code: Mapped[str | None] = mapped_column(Text, index=True)
     # The page the values came from, for source "web".
     source_url: Mapped[str | None] = mapped_column(Text)
-    is_favorite: Mapped[bool] = mapped_column(default=False)
 
 
 class ProductAlias(SyncMixin, Base):
@@ -51,41 +50,24 @@ class ProductAlias(SyncMixin, Base):
 
 
 class Recipe(SyncMixin, Base):
+    """A dish: a name and its values per 100 g (from a menu, a label or the web). The weight
+    of one piece is a portion «шт». No ingredients."""
+
     __tablename__ = "recipes"
     __table_args__ = (
         CheckConstraint(
-            "cooked_weight_g IS NULL OR cooked_weight_g > 0", name="cooked_weight_positive"
-        ),
-        CheckConstraint(
-            "(kcal_100g IS NULL AND protein_100g IS NULL AND fat_100g IS NULL"
-            " AND carbs_100g IS NULL AND fiber_100g IS NULL)"
-            " OR (kcal_100g IS NOT NULL AND kcal_100g >= 0 AND COALESCE(protein_100g, 0) >= 0"
-            " AND COALESCE(fat_100g, 0) >= 0 AND COALESCE(carbs_100g, 0) >= 0"
-            " AND COALESCE(fiber_100g, 0) >= 0)",
-            name="values_100g",
+            "kcal_100g >= 0 AND protein_100g >= 0 AND fat_100g >= 0 AND carbs_100g >= 0"
+            " AND COALESCE(fiber_100g, 0) >= 0",
+            name="nutrients_non_negative",
         ),
     )
 
     name: Mapped[str] = mapped_column(Text)
-    # NULL means "no weight change while cooking": the sum of raw ingredients is used.
-    cooked_weight_g: Mapped[float | None] = mapped_column(Float)
-    is_favorite: Mapped[bool] = mapped_column(default=False)
-    # A dish without ingredients: its values per 100 g, typed by hand (or from a web find).
-    # With ingredients these stay NULL and the values are counted from them.
-    kcal_100g: Mapped[float | None] = mapped_column(Float)
-    protein_100g: Mapped[float | None] = mapped_column(Float)
-    fat_100g: Mapped[float | None] = mapped_column(Float)
-    carbs_100g: Mapped[float | None] = mapped_column(Float)
+    kcal_100g: Mapped[float] = mapped_column(Float)
+    protein_100g: Mapped[float] = mapped_column(Float, default=0)
+    fat_100g: Mapped[float] = mapped_column(Float, default=0)
+    carbs_100g: Mapped[float] = mapped_column(Float, default=0)
     fiber_100g: Mapped[float | None] = mapped_column(Float)
-
-
-class RecipeItem(SyncMixin, Base):
-    __tablename__ = "recipe_items"
-    __table_args__ = (CheckConstraint("raw_grams > 0", name="raw_grams_positive"),)
-
-    recipe_id: Mapped[uuid.UUID] = mapped_column(deferred_fk("recipes.id"), index=True)
-    product_id: Mapped[uuid.UUID] = mapped_column(deferred_fk("products.id"), index=True)
-    raw_grams: Mapped[float] = mapped_column(Float)
 
 
 class Portion(SyncMixin, Base):

@@ -4,7 +4,7 @@
  */
 import type { Draft, TableName, TableRows } from '@/shared/domain/types';
 
-import { BOOLEAN_COLUMNS, COLUMNS, SYNC_COLUMNS } from './columns';
+import { COLUMNS, SYNC_COLUMNS } from './columns';
 import type { Db, SqlValue } from './db';
 import { notifyChange } from './events';
 import { newId } from './ids';
@@ -27,8 +27,7 @@ export function nextTimestamp(previous: string | null | undefined, now: Date = n
 function fromSql<T extends TableName>(table: T, raw: Raw): Row<T> {
   const row: Raw = {};
   for (const col of allColumns(table)) {
-    const value = raw[col] ?? null;
-    row[col] = BOOLEAN_COLUMNS.has(col) ? value === 1 || value === true : value;
+    row[col] = raw[col] ?? null;
   }
   return row as unknown as Row<T>;
 }
