@@ -11,6 +11,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.modules.ai.errors import AiUnavailable
+from app.modules.ai.version import prompt_version
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,10 @@ class SttClient:
     def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None):
         self._settings = settings
         self._http = httpx.Client(timeout=settings.stt_timeout_s, transport=transport)
+
+    def version(self) -> str:
+        """The fixed part of the prompt; the food names in it change with the base."""
+        return prompt_version(self._settings.stt_model, BASE_PROMPT)
 
     def transcribe(
         self, audio: bytes, filename: str, content_type: str, my_foods: list[str]

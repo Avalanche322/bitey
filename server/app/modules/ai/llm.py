@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.core.config import Settings, get_settings
 from app.modules.ai.errors import AiUnavailable
+from app.modules.ai.version import prompt_version
 
 log = logging.getLogger(__name__)
 
@@ -139,6 +140,10 @@ class LlmClient:
     def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None):
         self._settings = settings
         self._http = httpx.Client(timeout=settings.llm_timeout_s, transport=transport)
+
+    def version(self, system: str = SYSTEM, schema: dict[str, Any] = SCHEMA) -> str:
+        """The prompt's version (app/modules/ai/version.py); phrase parsing by default."""
+        return prompt_version(self._settings.llm_model, system, schema)
 
     def parse(self, text: str) -> list[ParsedItem]:
         answer = self.chat_json(SYSTEM, f"Фраза: {normalize(text)}", SCHEMA)

@@ -6,7 +6,9 @@ Scores are computed by code against expected answers, not by another model. When
 gets a new kind of phrase wrong, add the phrase here and check the prompt against all of them.
 """
 
+import json
 import time
+from datetime import datetime
 
 from app.modules.ai.llm import ParsedItem, get_llm_client
 
@@ -79,8 +81,10 @@ def score(got: list[ParsedItem], expected: list[Expected]) -> tuple[int, int, li
 
 def main() -> None:
     llm = get_llm_client()
+    prompt = llm.version()
+    print(f"prompt {prompt}\n")
     ok = total = 0
-    times = []
+    times, cases = [], []
     for phrase, expected in CASES:
         start = time.monotonic()
         got = llm.parse(phrase)
@@ -90,9 +94,21 @@ def main() -> None:
         shown = ", ".join(f"{g.food} {g.qty} {g.unit or ''} ~{g.grams_each}" for g in got)
         mark = "✓" if not notes else "✗"
         print(f"{mark} {phrase}  →  {shown}" + (f"   [{'; '.join(notes)}]" if notes else ""))
-    times.sort()
-    median, worst = times[len(times) // 2], times[-1]
+        cases.append({"phrase": phrase, "ok": a, "total": b, "notes": notes, "got": shown})
+    ordered = sorted(times)
+    median, worst = ordered[len(ordered) // 2], ordered[-1]
     print(f"\nscore {ok}/{total} ({100 * ok // total}%), median {median:.1f}s, max {worst:.1f}s")
+    # One line for tools/bench_compare.py (`just bench` saves it and compares with the last run).
+    result = {
+        "prompt": prompt,
+        "date": datetime.now().isoformat(timespec="seconds"),
+        "score": ok,
+        "total": total,
+        "median_s": round(median, 2),
+        "max_s": round(worst, 2),
+        "cases": cases,
+    }
+    print("BENCH_RESULT " + json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

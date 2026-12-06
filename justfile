@@ -133,10 +133,15 @@ ps:
 logs *services="api":
     ssh -t {{ host }} "cd {{ remote }}/infra && docker compose logs -f --tail 100 {{ services }}"
 
-# Benchmark of phrase parsing by the real model (~10 min)
+# Phrase-parsing benchmark on the real model (~10 min), saved and compared with the last run
 [group('prod')]
 bench:
-    ssh {{ host }} "cd {{ remote }}/infra && docker compose exec -T api python -" < server/tools/bench.py
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp)
+    ssh {{ host }} "cd {{ remote }}/infra && docker compose exec -T api python -" < server/tools/bench.py | tee "$out"
+    python3 server/tools/bench_compare.py "$out"
+    rm -f "$out"
 
 # What a user said to the models and what came back: just ai-log <username> [--limit 30]
 [group('prod')]

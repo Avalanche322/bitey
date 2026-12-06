@@ -37,6 +37,8 @@ class AiRequest(Base):
     output: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     ms: Mapped[int] = mapped_column(Integer)
+    # Which prompt answered: «qwen3:4b@1a2b3c4d» (app/modules/ai/version.py)
+    prompt: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )

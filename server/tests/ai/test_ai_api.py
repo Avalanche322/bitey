@@ -200,3 +200,6 @@ def test_parse_and_transcribe_are_remembered_for_their_user(client, models):
         ("transcribe", "2 KB audio/m4a", True),
     ]
     assert '"food": "тост"' in rows[0].output and rows[2].output == "три тости"
+    # Which prompt answered: the model and a hash of what it was told.
+    assert rows[0].prompt == rows[1].prompt and rows[0].prompt.startswith("qwen3:4b@")
+    assert rows[2].prompt.startswith("Systran/faster-whisper-small@")

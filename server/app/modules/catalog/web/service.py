@@ -22,6 +22,7 @@ from app.modules.catalog.models import WebLookup
 from app.modules.catalog.off.client import to_search_words
 from app.modules.catalog.web.client import Page, SearchHit, WebClient, WebUnavailable, site_of
 from app.modules.catalog.web.extract import from_markup, from_text
+from app.modules.catalog.web.extract import version as extract_version
 from app.modules.catalog.web.page import PageText, read_html
 
 log = logging.getLogger(__name__)
@@ -119,7 +120,8 @@ def search_web(
     try:
         hits = web.search(_search_text(q, barcode))
     except WebUnavailable as exc:
-        remember(session, user_id, "web", key, started, error=f"search: {exc}")
+        error = f"search: {exc}"
+        remember(session, user_id, "web", key, started, error=error, prompt=extract_version(llm))
         error = "too_many" if "rate limit" in str(exc) else "search_unavailable"
         return {"items": [], "source": "web", "error": error}
 
@@ -141,6 +143,7 @@ def search_web(
         started,
         output=json.dumps({"finds": finds, "pages": tried}, ensure_ascii=False),
         error=f"model: {model_error}" if model_error else None,
+        prompt=extract_version(llm),
     )
     if finds or model_error is None:  # a model failure is not "nothing on the web"
         session.merge(WebLookup(query=key, items=finds, fetched_at=utcnow()))

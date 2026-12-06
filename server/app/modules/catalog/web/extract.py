@@ -65,6 +65,11 @@ SYSTEM = """You copy nutrition values from a part of a web page. Reply with JSON
 - Copy the numbers as written. Never compute or guess them; null when they are not on the page."""
 
 
+def version(llm: LlmClient) -> str:
+    """The version of the page-reading prompt (app/modules/ai/version.py)."""
+    return llm.version(SYSTEM, SCHEMA)
+
+
 def plausible(v: dict[str, Any]) -> bool:
     """Values a real label could have, whose kcal agree with their macros."""
     kcal, p, f, c = v["kcal_100g"], v["protein_100g"], v["fat_100g"], v["carbs_100g"]

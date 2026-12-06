@@ -61,7 +61,7 @@ def _ai_log(username: str, limit: int) -> int:
             .limit(limit)
         ).all()
         for r in reversed(rows):
-            print(f"{r.created_at:%Y-%m-%d %H:%M:%S} {r.kind} {r.ms} ms")
+            print(f"{r.created_at:%Y-%m-%d %H:%M:%S} {r.kind} {r.ms} ms {r.prompt or ''}".rstrip())
             print(f"  → {r.input}")
             print(f"  ← {r.output if r.error is None else 'ПОМИЛКА: ' + r.error}")
     return 0

@@ -29,14 +29,14 @@ def _unavailable(exc: AiUnavailable) -> HTTPException:
 @router.post("/parse", response_model=ParseResponse)
 def parse(body: ParseRequest, session: SessionDep, user: CurrentUser, llm: LlmDep) -> Any:
     """Split a phrase into foods, amounts and units. 503 if the model is down or too slow."""
-    started = time.monotonic()
+    started, prompt = time.monotonic(), llm.version()
     try:
         items = llm.parse(body.text)
     except AiUnavailable as exc:
-        _remember(session, user.id, "parse", body.text, started, error=str(exc))
+        _remember(session, user.id, "parse", body.text, started, error=str(exc), prompt=prompt)
         raise _unavailable(exc) from exc
     answer = json.dumps([i.model_dump(exclude_none=True) for i in items], ensure_ascii=False)
-    _remember(session, user.id, "parse", body.text, started, output=answer)
+    _remember(session, user.id, "parse", body.text, started, output=answer, prompt=prompt)
     return {"items": items}
 
 
@@ -57,7 +57,9 @@ def transcribe(audio: UploadFile, session: SessionDep, user: CurrentUser, stt: S
             data, audio.filename or "audio.m4a", audio.content_type or "audio/m4a", names
         )
     except AiUnavailable as exc:
-        _remember(session, user.id, "transcribe", said, started, error=str(exc))
+        _remember(
+            session, user.id, "transcribe", said, started, error=str(exc), prompt=stt.version()
+        )
         raise _unavailable(exc) from exc
-    _remember(session, user.id, "transcribe", said, started, output=text)
+    _remember(session, user.id, "transcribe", said, started, output=text, prompt=stt.version())
     return {"text": text}
