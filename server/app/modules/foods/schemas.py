@@ -10,7 +10,7 @@ from pydantic import (
 
 from app.core.schemas import Fields, NonNegative, Positive, Schemas
 
-ProductSource = Literal["manual", "off"]
+ProductSource = Literal["manual", "off", "web"]
 
 
 class ProductFields(Fields):
@@ -24,6 +24,8 @@ class ProductFields(Fields):
     source: ProductSource = "manual"
     barcode: str | None = None
     off_code: str | None = None
+    # Where the values were read, for source "web" (docs/adr/0010-web-search.md).
+    source_url: str | None = Field(default=None, max_length=2000, pattern=r"^https?://")
     is_favorite: bool = False
 
 

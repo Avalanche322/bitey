@@ -64,7 +64,7 @@ maybe('two devices of one user converge; another user sees none of it', async ()
     fiber_100g: 10,
     source: 'manual',
     barcode: null,
-    off_code: null,
+    off_code: null, source_url: null,
     is_favorite: true,
   });
   await save(phone, 'product_aliases', { product_id: p.id, alias: 'геркулес' });

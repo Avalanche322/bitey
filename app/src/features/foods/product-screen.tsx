@@ -3,13 +3,17 @@
  *   ?id=…       edit one of my products
  *   ?code=…     an Open Food Facts product → "Зберегти в мої продукти" (adopt, done locally)
  *   ?barcode=…  new product typed from the label, barcode prefilled
+ *   ?web=…      new product filled from a web find, to check against the label
+ *               (docs/adr/0010-web-search.md); saving hands it to whoever asked for it
  *   &add=1      after saving, put it into the review list
  */
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Switch, Text, View } from 'react-native';
 
+import { siteOf, webFindFor } from '@/features/catalog/web-finds';
 import { defaultGrams, aliasesFor, portionsFor, productFood } from '@/shared/db/queries';
 import { getById } from '@/shared/db/repo';
 import { useDraft } from '@/shared/lib/draft';
@@ -34,6 +38,7 @@ interface Form {
   barcode: string;
   off_code: string | null;
   source: ProductSource;
+  source_url: string | null;
   is_favorite: boolean;
   aliases: string;
   image_url: string | null;
@@ -51,6 +56,7 @@ const empty: Form = {
   barcode: '',
   off_code: null,
   source: 'manual',
+  source_url: null,
   is_favorite: false,
   aliases: '',
   image_url: null,
@@ -62,7 +68,8 @@ export default function ProductScreen() {
   const db = useDb();
   const draft = useDraft();
   const { api } = useSync();
-  const params = useLocalSearchParams<{ id?: string; code?: string; barcode?: string; name?: string; add?: string }>();
+  const params = useLocalSearchParams<{ id?: string; code?: string; barcode?: string; name?: string; web?: string; add?: string }>();
+  const handoff = params.web ? webFindFor(params.web) : undefined;
   const [form, setForm] = useState<Form | null>(null);
   const [portions, setPortions] = useState<PortionForm[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +95,7 @@ export default function ProductScreen() {
             barcode: p.barcode ?? '',
             off_code: p.off_code,
             source: p.source,
+            source_url: p.source_url,
             is_favorite: p.is_favorite,
             aliases: aliases.map((a) => a.alias).join(', '),
           });
@@ -111,6 +119,24 @@ export default function ProductScreen() {
             per_ml: c.nutrition_per === '100ml',
           });
           setPortions([newPortion()]);
+        } else if (params.web) {
+          if (!handoff) throw new Error('Знахідка вже недоступна — пошукайте ще раз');
+          const f = handoff.find;
+          setForm({
+            ...empty,
+            name: handoff.said ?? f.name ?? '',
+            original_name: [f.name ?? f.title, f.brand].filter(Boolean).join(' · ') || null,
+            kcal: numberText(f.kcal_100g),
+            protein: numberText(f.protein_100g),
+            fat: numberText(f.fat_100g),
+            carbs: numberText(f.carbs_100g),
+            fiber: numberText(f.fiber_100g),
+            barcode: handoff.barcode ?? '',
+            source: 'web',
+            source_url: f.url,
+            per_ml: f.per === '100ml',
+          });
+          setPortions([newPortion()]);
         } else {
           setForm({ ...empty, name: params.name ?? '', barcode: params.barcode ?? '' });
           setPortions([newPortion()]);
@@ -119,7 +145,7 @@ export default function ProductScreen() {
         setError((e as Error).message);
       }
     })();
-  }, [db, api, params.id, params.code, params.barcode, params.name]);
+  }, [db, api, params.id, params.code, params.barcode, params.name, params.web, handoff]);
 
   if (error) {
     return (
@@ -151,15 +177,19 @@ export default function ProductScreen() {
         source: form.source,
         barcode: form.barcode.trim() || null,
         off_code: form.off_code,
+        source_url: form.source_url,
         is_favorite: form.is_favorite,
       },
       form.aliases.split(','),
       portions,
     );
-    if (params.add) {
+    if (handoff?.onSaved) {
+      const p = await getById(db, 'products', id);
+      handoff.onSaved(productFood(p!));
+    } else if (params.add) {
       const p = await getById(db, 'products', id);
       const food = productFood(p!);
-      draft.add(food, await defaultGrams(db, food), form.source === 'off' ? 'barcode' : 'manual');
+      draft.add(food, await defaultGrams(db, food), form.source === 'off' || (form.source === 'web' && handoff?.barcode) ? 'barcode' : 'manual');
     }
     goBack('/mine');
   };
@@ -180,7 +210,14 @@ export default function ProductScreen() {
   const unit = form.per_ml ? '100 мл' : '100 г';
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: params.id ? 'Мій продукт' : params.code ? 'Open Food Facts' : 'Новий продукт' }} />
+      <Stack.Screen
+        options={{ title: params.id ? 'Мій продукт' : params.code ? 'Open Food Facts' : params.web ? 'З інтернету' : 'Новий продукт' }}
+      />
+      {params.web ? (
+        <Text style={{ color: t.warn, fontSize: 14 }}>
+          Значення прочитані зі сторінки автоматично. Звірте їх з етикеткою й виправте, якщо треба.
+        </Text>
+      ) : null}
       {form.image_url ? (
         <Image source={{ uri: form.image_url }} style={{ height: 160, borderRadius: 12 }} contentFit="contain" />
       ) : null}
@@ -220,6 +257,16 @@ export default function ProductScreen() {
       <Button title={params.id ? 'Зберегти' : 'Зберегти в мої продукти'} onPress={save} disabled={!valid} />
       {params.id ? <Button title="Видалити продукт" kind="danger" onPress={remove} /> : null}
       {form.source === 'off' ? <Label muted>Дані: Open Food Facts (ODbL)</Label> : null}
+      {form.source === 'web' && form.source_url ? (
+        <Pressable
+          onPress={() => void WebBrowser.openBrowserAsync(form.source_url!)}
+          accessibilityRole="link"
+          style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: t.accent, fontSize: 15 }} numberOfLines={1}>
+            {`Джерело: ${siteOf(form.source_url)} ↗`}
+          </Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }

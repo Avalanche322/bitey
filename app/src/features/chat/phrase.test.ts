@@ -12,7 +12,7 @@ beforeEach(async () => {
 });
 afterEach(() => db.close());
 
-const per100 = { protein_100g: 0, fat_100g: 0, carbs_100g: 0, fiber_100g: null, barcode: null, off_code: null };
+const per100 = { protein_100g: 0, fat_100g: 0, carbs_100g: 0, fiber_100g: null, barcode: null, off_code: null, source_url: null };
 const product = (name: string, kcal: number, is_favorite = false) =>
   save(db, 'products', { name, original_name: null, kcal_100g: kcal, source: 'manual' as const, is_favorite, ...per100 });
 

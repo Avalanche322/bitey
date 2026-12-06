@@ -11,7 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, SyncMixin, check_in, deferred_fk
 
-PRODUCT_SOURCES = ("manual", "off")
+# web: values read from a web page and checked by the user (docs/adr/0010-web-search.md)
+PRODUCT_SOURCES = ("manual", "off", "web")
 
 # A portion or a log entry points at a product or a recipe, never both.
 EXACTLY_ONE_TARGET = "(product_id IS NULL) <> (recipe_id IS NULL)"
@@ -37,6 +38,8 @@ class Product(SyncMixin, Base):
     source: Mapped[str] = mapped_column(Text, default="manual")
     barcode: Mapped[str | None] = mapped_column(Text, index=True)
     off_code: Mapped[str | None] = mapped_column(Text, index=True)
+    # The page the values came from, for source "web".
+    source_url: Mapped[str | None] = mapped_column(Text)
     is_favorite: Mapped[bool] = mapped_column(default=False)
 
 

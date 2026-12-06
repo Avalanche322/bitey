@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    model_validator,
 )
 
 from app.core.schemas import Fields, Positive
@@ -63,3 +64,45 @@ class AdoptResponse(BaseModel):
     product: PRODUCT.read  # type: ignore[valid-type]
     aliases: list[PRODUCT_ALIAS.read]  # type: ignore[valid-type]
     portions: list[PORTION.read]  # type: ignore[valid-type]
+
+
+# ---------- «Шукати в інтернеті» (docs/adr/0010-web-search.md) ----------
+
+
+class WebSearchRequest(Fields):
+    """A product name (as typed or said) or a barcode Open Food Facts doesn't know."""
+
+    q: str | None = Field(default=None, min_length=2, max_length=100)
+    barcode: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "WebSearchRequest":
+        if (self.q is None) == (self.barcode is None):
+            raise ValueError("give either q or barcode")
+        return self
+
+
+class WebFind(BaseModel):
+    """Values per 100 g read from one page. Shown with its source; saved only after the
+    user checks them in the product form."""
+
+    url: str
+    site: str
+    title: str
+    name: str | None
+    brand: str | None
+    per: Literal["100g", "100ml"]
+    kcal_100g: float
+    protein_100g: float
+    fat_100g: float
+    carbs_100g: float
+    fiber_100g: float | None
+    # jsonld: schema.org markup on the page; llm: the model read the label table
+    method: Literal["jsonld", "llm"]
+
+
+class WebSearchResponse(BaseModel):
+    items: list[WebFind]
+    source: Literal["web", "cache"]
+    # Why nothing could be looked up: search or model unavailable, too many searches.
+    error: str | None = None

@@ -16,6 +16,7 @@ import { newId } from '@/shared/db/ids';
 import { logItems, recentItems, searchMine, type Food } from '@/shared/db/queries';
 import { AmountInput } from './amount-input';
 import { openCatalog } from '@/features/catalog/catalog-view';
+import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { useData, useDb } from '@/shared/db/hooks';
 import { goBack } from '@/shared/lib/nav';
 import { adoptCatalog } from './save-food';
@@ -147,6 +148,12 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
             ))}
             {offs && !offs.items.length ? <Text style={{ color: t.muted }}>{offs.error ?? 'Нічого не знайдено'}</Text> : null}
           </Card>
+          {/* A new query starts with the button again. */}
+          <WebResults
+            key={q}
+            what={{ q }}
+            onPick={(find) => checkWebFind({ find, said: q, onSaved: (food) => onPick({ food, grams: 0 }) })}
+          />
         </>
       ) : null}
       <Button title="Сканувати штрихкод" kind="secondary" onPress={() => router.push('/scanner')} />

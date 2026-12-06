@@ -141,16 +141,32 @@ class LlmClient:
         self._http = httpx.Client(timeout=settings.llm_timeout_s, transport=transport)
 
     def parse(self, text: str) -> list[ParsedItem]:
+        answer = self.chat_json(SYSTEM, f"Фраза: {normalize(text)}", SCHEMA)
+        try:
+            return merge_stray_units(_Answer.model_validate(answer).items)
+        except ValidationError as exc:
+            log.warning("Ollama answer is not usable: %s", exc)
+            raise AiUnavailable("bad answer from the model") from exc
+
+    def chat_json(
+        self,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        num_ctx: int = 2048,
+        num_predict: int = 800,
+    ) -> dict[str, Any]:
+        """One system + user message; the answer is constrained to `schema` and parsed."""
         body = {
             "model": self._settings.llm_model,
             "stream": False,
             "think": False,
-            "format": SCHEMA,
+            "format": schema,
             "keep_alive": -1,  # stay in memory: loading takes ~30 s on this CPU
-            "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 800},
+            "options": {"temperature": 0, "num_ctx": num_ctx, "num_predict": num_predict},
             "messages": [
-                {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"Фраза: {normalize(text)}"},
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
             ],
         }
         try:
@@ -162,11 +178,13 @@ class LlmClient:
             log.warning("Ollama returned HTTP %s: %s", resp.status_code, resp.text[:200])
             raise AiUnavailable(f"HTTP {resp.status_code}")
         try:
-            content = resp.json()["message"]["content"]
-            return merge_stray_units(_Answer.model_validate(json.loads(content)).items)
-        except (ValueError, KeyError, TypeError, ValidationError) as exc:
+            answer = json.loads(resp.json()["message"]["content"])
+        except (ValueError, KeyError, TypeError) as exc:
             log.warning("Ollama answer is not usable: %s", exc)
             raise AiUnavailable("bad answer from the model") from exc
+        if not isinstance(answer, dict):
+            raise AiUnavailable("bad answer from the model")
+        return answer
 
 
 @lru_cache

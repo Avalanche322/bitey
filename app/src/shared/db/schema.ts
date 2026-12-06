@@ -93,6 +93,10 @@ ALTER TABLE profile ADD COLUMN goal TEXT;
 ALTER TABLE profile ADD COLUMN rate_kg_week REAL;
 ALTER TABLE profile ADD COLUMN target_weight_kg REAL;
 `,
+  // 3: where the values of a product found on the web were read (docs/adr/0010-web-search.md).
+  `
+ALTER TABLE products ADD COLUMN source_url TEXT;
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

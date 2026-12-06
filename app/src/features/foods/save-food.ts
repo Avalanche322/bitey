@@ -69,6 +69,7 @@ export function catalogProductData(c: CatalogProduct): ProductData {
     source: 'off',
     barcode: c.code,
     off_code: c.code,
+    source_url: null,
     is_favorite: false,
   };
 }

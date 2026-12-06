@@ -26,11 +26,13 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 from app.core.config import get_settings  # noqa: E402
 from app.core.session import get_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.modules.ai.llm import LlmClient, get_llm_client  # noqa: E402
 from app.modules.ai.models import AiRequest  # noqa: E402
 from app.modules.auth.models import AuthSession, User  # noqa: E402
 from app.modules.auth.service import AttemptLimiter, get_attempt_limiter  # noqa: E402
-from app.modules.catalog.models import CatalogProduct, CatalogQuery  # noqa: E402
+from app.modules.catalog.models import CatalogProduct, CatalogQuery, WebLookup  # noqa: E402
 from app.modules.catalog.off.client import OffClient, get_off_client  # noqa: E402
+from app.modules.catalog.web.client import WebClient, get_web_client  # noqa: E402
 from app.modules.sync.registry import SYNC_MODELS  # noqa: E402
 
 PASSWORD = "correct horse battery"
@@ -57,6 +59,7 @@ def _clean_tables() -> Iterator[None]:
     names += [
         CatalogProduct.__tablename__,
         CatalogQuery.__tablename__,
+        WebLookup.__tablename__,
     ]
     names += [AiRequest.__tablename__, AuthSession.__tablename__, User.__tablename__]
     with get_engine().begin() as conn:
@@ -78,6 +81,29 @@ def off(app: FastAPI) -> Iterator[respx.MockRouter]:
     with respx.mock(assert_all_called=False) as mock:
         client = OffClient(get_settings())
         app.dependency_overrides[get_off_client] = lambda: client
+        yield mock
+
+
+PUBLIC_IP = "93.184.216.34"
+# Hosts that resolve to addresses the server must never open (LAN, tailnet, loopback).
+PRIVATE_HOSTS = {"intranet.test": "10.0.0.5", "tailnet.test": "100.101.102.103",
+                 "localhost": "127.0.0.1"}  # fmt: skip
+
+
+def fake_resolve(host: str, port: int) -> list:
+    return [(2, 1, 6, "", (PRIVATE_HOSTS.get(host, PUBLIC_IP), port))]
+
+
+@pytest.fixture
+def web(app: FastAPI) -> Iterator[respx.MockRouter]:
+    """Fresh web search and LLM clients (own rate limit) whose HTTP calls hit respx mocks
+    only; every host resolves to a public address except PRIVATE_HOSTS."""
+    with respx.mock(assert_all_called=False) as mock:
+        settings = get_settings()
+        web_client = WebClient(settings, resolve=fake_resolve)
+        llm = LlmClient(settings)
+        app.dependency_overrides[get_web_client] = lambda: web_client
+        app.dependency_overrides[get_llm_client] = lambda: llm
         yield mock
 
 

@@ -60,7 +60,7 @@ const oats = {
   fiber_100g: null,
   source: 'manual' as const,
   barcode: null,
-  off_code: null,
+  off_code: null, source_url: null,
   is_favorite: false,
 };
 

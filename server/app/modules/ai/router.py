@@ -1,20 +1,15 @@
 import json
 import time
-import uuid
-from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
-from sqlalchemy import delete
-from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.db import utcnow
 from app.core.deps import SessionDep
 from app.modules.ai.errors import AiUnavailable
 from app.modules.ai.hints import my_food_names
+from app.modules.ai.journal import remember as _remember
 from app.modules.ai.llm import LlmClient, get_llm_client
-from app.modules.ai.models import AiRequest
 from app.modules.ai.schemas import ParseRequest, ParseResponse, TranscribeResponse
 from app.modules.ai.stt import SttClient, get_stt_client
 from app.modules.auth.deps import CurrentUser
@@ -25,24 +20,6 @@ LlmDep = Annotated[LlmClient, Depends(get_llm_client)]
 SttDep = Annotated[SttClient, Depends(get_stt_client)]
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024  # ~5 min of AAC; a food phrase takes seconds
-
-
-def _remember(
-    session: Session,
-    user_id: uuid.UUID,
-    kind: str,
-    said: str,
-    started: float,
-    output: str | None = None,
-    error: str | None = None,
-) -> None:
-    """Keeps what went in and out (docs/adr/0008), so a misread phrase can be looked into."""
-    ms = round((time.monotonic() - started) * 1000)
-    row = AiRequest(user_id=user_id, kind=kind, input=said, output=output, error=error, ms=ms)
-    session.add(row)
-    old = utcnow() - timedelta(days=get_settings().ai_log_days)
-    session.execute(delete(AiRequest).where(AiRequest.created_at < old))
-    session.commit()
 
 
 def _unavailable(exc: AiUnavailable) -> HTTPException:

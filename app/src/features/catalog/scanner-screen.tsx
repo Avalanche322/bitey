@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@/shared/api/client';
 import { defaultGrams, productByBarcode, productFood } from '@/shared/db/queries';
 import { takeScanTarget } from './catalog-view';
+import { searchBarcodeOnWeb } from './web-finds';
 import { useDraft } from '@/shared/lib/draft';
 import { useDb } from '@/shared/db/hooks';
 import { useSync } from '@/features/sync/provider';
@@ -53,10 +54,13 @@ export default function Scanner() {
       const notFound = e instanceof ApiError && e.status === 404;
       Alert.alert(
         notFound ? 'Продукт не знайдено' : 'Не вдалося знайти продукт',
-        notFound ? `Штрихкод ${code} відсутній в Open Food Facts.` : (e as Error).message,
+        notFound ? `Штрихкоду ${code} немає в Open Food Facts. Можна пошукати сторінки з ним в інтернеті.` : (e as Error).message,
         [
-          { text: 'Сканувати ще', onPress: () => ((handled.current = false), setBusy(false)) },
+          ...(notFound && api
+            ? [{ text: 'Шукати в інтернеті', onPress: () => searchBarcodeOnWeb(code, target ? (food) => target({ food }) : undefined) }]
+            : []),
           { text: 'Створити вручну', onPress: () => router.replace({ pathname: '/product', params: { barcode: code, add: '1' } }) },
+          { text: 'Сканувати ще', style: 'cancel', onPress: () => ((handled.current = false), setBusy(false)) },
         ],
       );
     }

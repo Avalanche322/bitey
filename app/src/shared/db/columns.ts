@@ -3,7 +3,7 @@ import type { TableName } from '@/shared/domain/types';
 /** Data columns per table (besides the sync columns). Booleans are 0/1 in SQLite. */
 export const COLUMNS: Record<TableName, readonly string[]> = {
   products: ['name', 'original_name', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g',
-    'fiber_100g', 'source', 'barcode', 'off_code', 'is_favorite'],
+    'fiber_100g', 'source', 'barcode', 'off_code', 'source_url', 'is_favorite'],
   product_aliases: ['product_id', 'alias'],
   recipes: ['name', 'cooked_weight_g', 'is_favorite'],
   recipe_items: ['recipe_id', 'product_id', 'raw_grams'],

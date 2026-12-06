@@ -4,7 +4,8 @@ export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export const MEALS: readonly Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 export type LogSource = 'manual' | 'barcode' | 'repeat' | 'voice';
-export type ProductSource = 'manual' | 'off';
+/** web: values read from a web page and checked by the user (docs/adr/0010-web-search.md). */
+export type ProductSource = 'manual' | 'off' | 'web';
 export type Sex = 'male' | 'female';
 export type Activity = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
 export type WeightGoal = 'lose' | 'maintain' | 'gain';
@@ -39,6 +40,8 @@ export interface Product extends SyncFields, Per100 {
   source: ProductSource;
   barcode: string | null;
   off_code: string | null;
+  /** The page the values were read from, for source 'web'. */
+  source_url: string | null;
   is_favorite: boolean;
 }
 

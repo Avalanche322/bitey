@@ -1,0 +1,40 @@
+# SearXNG for «Шукати в інтернеті» (docs/adr/0010-web-search.md). Only the API container
+# talks to it (http://searxng:8080, JSON); it has no port outside the Compose network.
+# The secret comes from SEARXNG_SECRET in infra/.env (deploy.sh creates it).
+#
+# Engines tried on Polish product queries (2026-12-06):
+#   yahoo       good: maker's page, calorie tables, shops; finds barcodes too
+#   duckduckgo  often answers with a captcha; kept as a spare
+#   bing        mostly unrelated pages (zhihu, wikipedia about a footballer), left out
+#   brave       links come back as broken redirects, then «too many requests», left out
+#   google, qwant  «access denied»; startpage, mojeek: proof-of-work captchas (inactive)
+use_default_settings:
+  engines:
+    keep_only:
+      - yahoo
+      - duckduckgo
+
+engines:
+  - name: yahoo
+    disabled: false
+
+general:
+  instance_name: bitey
+  enable_metrics: false
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - json
+
+server:
+  secret_key: "overridden-by-SEARXNG_SECRET"
+  limiter: false  # one trusted client, the API
+  public_instance: false
+  image_proxy: false
+  method: GET
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 8.0

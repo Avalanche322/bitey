@@ -1,9 +1,10 @@
 """Open Food Facts cache on the server (docs/adr/0004-open-food-facts-api.md)."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, Float, Integer, SmallInteger, Text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, utcnow
@@ -47,4 +48,17 @@ class CatalogQuery(Base):
 
     query: Mapped[str] = mapped_column(Text, primary_key=True)  # normalised phrase
     result_count: Mapped[int] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WebLookup(Base):
+    """Finds of «Шукати в інтернеті» (docs/adr/0010-web-search.md), so asking again is instant
+    and the LLM is not busy for half a minute. Shared by all users, like the OFF cache.
+
+    query: "q:<normalised words>" or "ean:<barcode>"; items: WebFind dicts, best first."""
+
+    __tablename__ = "web_lookups"
+
+    query: Mapped[str] = mapped_column(Text, primary_key=True)
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

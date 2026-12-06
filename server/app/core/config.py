@@ -51,6 +51,21 @@ class Settings(BaseSettings):
     ai_hint_names: int = 150
     ai_log_days: int = 30  # how long /parse and /transcribe inputs and outputs are kept
 
+    # «Шукати в інтернеті» (docs/adr/0010-web-search.md): SearXNG finds pages, the API reads
+    # the values per 100 g from them (schema.org markup, else the LLM).
+    searxng_url: str = "http://searxng:8080"
+    web_search_per_minute: int = 6
+    web_pages: int = 6  # search results opened per lookup
+    web_page_timeout_s: float = 8.0
+    web_page_max_bytes: int = 2 * 1024 * 1024
+    # No new page is given to the LLM after this many seconds of a lookup (the app waits 90).
+    web_llm_budget_s: float = 45.0
+    web_max_finds: int = 3
+    # Text given to the LLM per page: on the server's CPU it reads ~20 characters a second.
+    web_window_chars: int = 600
+    web_lookup_ttl_days: int = 30  # a lookup that found something is answered from cache
+    web_empty_ttl_hours: int = 12  # …and one that found nothing, for this long
+
 
 @lru_cache
 def get_settings() -> Settings:

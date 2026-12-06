@@ -42,7 +42,7 @@ const oats = {
   fiber_100g: 10,
   source: 'manual' as const,
   barcode: '5900000000001',
-  off_code: null,
+  off_code: null, source_url: null,
   is_favorite: true,
 };
 
@@ -194,5 +194,18 @@ describe('norm', () => {
     await saveGoal(db, '2026-12-06', { kcal: 1800, protein_g: 120, fat_g: 55, carbs_g: 200 });
     const all = await goals(db);
     expect(all.map((g) => [g.valid_from, g.kcal])).toEqual([['2026-12-05', 1700], ['2026-12-06', 1800]]);
+  });
+});
+
+describe('web finds', () => {
+  it('a product read from a web page keeps its address and syncs it', async () => {
+    const p = await save(db, 'products', {
+      ...oats,
+      name: 'Скір ванільний',
+      source: 'web',
+      source_url: 'https://maker.example/skyr',
+    });
+    expect((await getById(db, 'products', p.id))!.source_url).toBe('https://maker.example/skyr');
+    expect((await dirtyRows(db, 'products', 10))[0]).toMatchObject({ source: 'web', source_url: 'https://maker.example/skyr' });
   });
 });

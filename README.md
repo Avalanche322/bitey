@@ -29,11 +29,11 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) запускає `ju
 | [docs/requirements.md](docs/requirements.md) | Функціональні та нефункціональні вимоги, обсяг v1 |
 | [docs/architecture.md](docs/architecture.md) | System design: розгортання, компоненти, модель даних, сценарії |
 | [docs/screens.md](docs/screens.md) | Екрани застосунку й користувацькі сценарії |
-| [docs/adr/](docs/adr/) | Архітектурні рішення та їх причини (акаунти — [0007](docs/adr/0007-accounts-and-auth.md), норма калорій — [0009](docs/adr/0009-calorie-norm.md)) |
+| [docs/adr/](docs/adr/) | Архітектурні рішення та їх причини (акаунти — [0007](docs/adr/0007-accounts-and-auth.md), норма калорій — [0009](docs/adr/0009-calorie-norm.md), пошук в інтернеті — [0010](docs/adr/0010-web-search.md)) |
 
 ## Сервер
 
-Стек (`infra/docker-compose.yml`, Compose-проєкт `calories`): `db` (Postgres 17), `api` (FastAPI, міграції застосовуються при старті), `backup` (щоденний `pg_dump`, зберігається 14 днів), `ollama` (qwen3:4b, розбір фраз) і `whisper` (Whisper small, голос). Моделі займають ~4,5 ГБ RAM і завжди тримаються в пам'яті. API слухає тільки `127.0.0.1:8000`, назовні його публікує `tailscale serve`.
+Стек (`infra/docker-compose.yml`, Compose-проєкт `calories`): `db` (Postgres 17), `api` (FastAPI, міграції застосовуються при старті), `backup` (щоденний `pg_dump`, зберігається 14 днів), `ollama` (qwen3:4b, розбір фраз), `whisper` (Whisper small, голос) і `searxng` (метапошук для «Шукати в інтернеті», без портів назовні). Моделі займають ~4,5 ГБ RAM і завжди тримаються в пам'яті. API слухає тільки `127.0.0.1:8000`, назовні його публікує `tailscale serve`.
 
 ```bash
 # деплой з Mac (з кореня репозиторію); при першому запуску на сервері створюється infra/.env з випадковими секретами
@@ -127,3 +127,4 @@ Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode від�
 - [ ] Фаза 5: збірка на iPhone (Xcode, dev build) і тиждень реального використання
 - [x] Фаза 6: розбір фраз локальною LLM (Ollama, qwen3:4b, `/parse`) і голос (Whisper small, `/transcribe`) на сервері; мікрофон «тап → Готово/Скасувати» (до 30 с), текст з голосу спершу потрапляє в поле для перевірки; без сервера — локальний парсер ([ADR 0008](docs/adr/0008-local-llm-and-whisper.md))
 - [x] Персональна норма: профіль і мета в Налаштуваннях, розрахунок ккал і Б/Ж/В з безпечними межами ([ADR 0009](docs/adr/0009-calorie-norm.md)); на сервері потрібна міграція `0005`
+- [x] «Шукати в інтернеті»: коли Open Food Facts не знає продукту — SearXNG, читання сторінок (JSON-LD або локальна LLM), перевірка правдоподібності, форма продукту для звірки з етикеткою ([ADR 0010](docs/adr/0010-web-search.md)); на сервері потрібна міграція `0009` (перед деплоєм — бекап)

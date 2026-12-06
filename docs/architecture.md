@@ -8,12 +8,13 @@ System design застосунку. Вимоги: [requirements.md](requirements
 iPhone (Expo app)                                 vivobook-server (Docker Compose)
 ├─ SQLite (джерело правди офлайн)     ⇄ sync ⇄    ├─ api: FastAPI (Python 3.12, uv)
 ├─ calc.ts: детермінований розрахунок              │   ├─ CRUD + /sync/pull, /sync/push
-├─ сканер штрихкодів (expo-camera)        ──►      │   ├─ /catalog/* → кеш → OFF API
+├─ сканер штрихкодів (expo-camera)        ──►      │   ├─ /catalog/* → кеш → OFF API; /catalog/web → SearXNG
 └─ UI: головний екран + чат додавання, меню ☰    │   └─ /parse (LLM), /transcribe (голос)
                                                     ├─ postgres 17 (+ pg_trgm)
    HTTPS через `tailscale serve`                    ├─ backup (щоденний pg_dump)
    https://vivobook-server.<tailnet>.ts.net         ├─ ollama: qwen3:4b
-                                                    └─ whisper: faster-whisper small
+                                                    ├─ whisper: faster-whisper small
+                                                    └─ searxng: метапошук (лише для api)
 ```
 
 Ключові рішення:
@@ -39,6 +40,10 @@ iPhone (Expo app)                                 vivobook-server (Docker Compos
 - до OFF ідуть тільки пошукові запити й штрихкоди, без персональних даних.
 
 Дамп (Parquet, з фільтром PL/UA/EU) повертається до плану, тільки якщо ліміт пошуку почне реально заважати.
+
+## Пошук в інтернеті
+
+Коли OFF не знає продукту, кнопка «Шукати в інтернеті» викликає `POST /catalog/web` ([ADR 0010](adr/0010-web-search.md)). Сервер шукає через свій SearXNG (Yahoo, DuckDuckGo) і читає перші сторінки з захистом від SSRF (лише публічні адреси, кожен редирект перевіряється). Значення на 100 г береться з розмітки JSON-LD або вузького вікна тексту, яке читає локальна LLM. Далі йде перевірка правдоподібності (ккал проти Б/Ж/В), і результат кешується в `web_lookups` на 30 днів. Застосунок відкриває форму продукту, вже заповнену, і людина звіряє її з етикеткою перед збереженням.
 
 ## Діаграми
 
@@ -70,6 +75,8 @@ flowchart LR
     API --> PG
     Backup --> PG
     API -.-> Ollama
+    SearX["searxng<br/>метапошук"]
+    API -.-> SearX
   end
 
   OFF["Open Food Facts API<br/>world.openfoodfacts.org"]
@@ -78,6 +85,9 @@ flowchart LR
   Dev -- "Tailscale · SSH / rsync" --> Server
   Dev -. "JS bundle (Expo Go)" .-> App
   API -- "HTTPS, User-Agent,<br/>≤10 search/хв" --> OFF
+  Web["Пошукові системи й сторінки<br/>(Yahoo, DuckDuckGo, сайти)"]
+  SearX -- "≤6 пошуків/хв" --> Web
+  API -- "сторінки: лише публічні IP" --> Web
 
   classDef later stroke-dasharray: 5 5,opacity:0.6
 ```
@@ -154,7 +164,8 @@ erDiagram
     numeric fat_100g
     numeric carbs_100g
     numeric fiber_100g
-    text source "manual | off"
+    text source "manual | off | web"
+    text source_url
     text barcode
     text off_code
     timestamptz updated_at
@@ -310,14 +321,14 @@ sequenceDiagram
 
 Синхронізовані таблиці мають спільні поля: `id uuid`, `user_id` (власник, лише на сервері), `created_at`, `updated_at`, `deleted_at`, `server_seq`.
 - `users`, `sessions`: акаунти й сесії ([ADR 0007](adr/0007-accounts-and-auth.md)); не синхронізуються
-- `products`: назва (моя, українською), оригінальна назва, ккал/білки/жири/вуглеводи/клітковина на 100 г, `source` (manual/off), `barcode`, `off_code`
+- `products`: назва (моя, українською), оригінальна назва, ккал/білки/жири/вуглеводи/клітковина на 100 г, `source` (manual/off/web), `barcode`, `off_code`, `source_url` (сторінка, з якої взято значення)
 - `product_aliases`: синонім → product_id (знадобиться для голосу; уже зараз використовується в пошуку)
 - `portions`: «моя порція» → product_id або recipe_id, грами
 - `recipes` + `recipe_items`: склад у сирих грамах, вага готової страви
 - `log_entries`: дата (локальний день), прийом їжі, посилання на продукт або страву, грами, **знімок нутрієнтів**
 - `goals` (ккал і Б/Ж/В з датою початку дії) та `profile` (стать, дата народження, зріст, вага, активність, мета, темп і бажана вага — для персональної норми, [ADR 0009](adr/0009-calorie-norm.md))
 
-Тільки на сервері: `catalog_products` (кеш OFF: код, назви pl/uk/en, бренд, країни, нутрієнти, `fetched_at`; індекс `pg_trgm`).
+Тільки на сервері: `catalog_products` (кеш OFF: код, назви pl/uk/en, бренд, країни, нутрієнти, `fetched_at`; індекс `pg_trgm`), `web_lookups` (кеш «Шукати в інтернеті»: ключ запиту чи штрихкоду, знахідки, `fetched_at`) і `ai_requests` (журнал parse/transcribe/web).
 
 ## Структура репозиторію
 

@@ -86,7 +86,33 @@ export interface ParsedItem {
 
 export type Fetch = typeof fetch;
 
+/** A value per 100 g read from one web page (docs/adr/0010-web-search.md). */
+export interface WebFind {
+  url: string;
+  site: string;
+  title: string;
+  name: string | null;
+  brand: string | null;
+  per: '100g' | '100ml';
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  fiber_100g: number | null;
+  method: 'jsonld' | 'llm';
+}
+
+export type WebSearchError = 'too_many' | 'search_unavailable' | 'model_unavailable' | 'timeout';
+
+export interface WebSearchResponse {
+  items: WebFind[];
+  source: 'web' | 'cache';
+  error: WebSearchError | null;
+}
+
 const TIMEOUT_MS = 15_000;
+/** Reading pages and the model's work take up to ~1 min the first time. */
+export const WEB_TIMEOUT_MS = 90_000;
 /** The models run on the server's CPU: a phrase takes ~15 s, speech ~5 s. */
 export const AI_TIMEOUT_MS = 45_000;
 /** A long phrase takes the CPU-only model up to a minute or more; the app waits for it. */
@@ -151,6 +177,9 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
     catalogSearch: (q: string, limit = 20) =>
       request<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}&limit=${limit}`),
     catalogBarcode: (code: string) => request<CatalogProduct>(`/api/v1/catalog/barcode/${encodeURIComponent(code)}`),
+    /** «Шукати в інтернеті» by a name or a barcode. Nothing is saved: the user checks a find first. */
+    webSearch: (what: { q: string } | { barcode: string }) =>
+      request<WebSearchResponse>('/api/v1/catalog/web', { method: 'POST', body: JSON.stringify(what) }, WEB_TIMEOUT_MS),
     /** Split a phrase into foods with the server's LLM. Fails with 503 or a timeout. */
     parse: (text: string) =>
       request<{ items: ParsedItem[] }>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),

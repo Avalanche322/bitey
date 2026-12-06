@@ -23,6 +23,7 @@ import {
 
 import { forGrams } from '@/shared/domain/calc';
 import { openCatalog, scanInto } from '@/features/catalog/catalog-view';
+import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { choose } from '@/shared/ui/choose';
 import { grams, kcal, MEAL_LABEL, parseNumber } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
@@ -182,6 +183,13 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
       ))}
       {!m.loading && !m.mine.length && !m.catalog.length ? <Text style={{ color: t.muted }}>Нічого не знайдено</Text> : null}
       {m.error ? <Text style={{ color: t.warn, fontSize: 13 }}>{m.error}</Text> : null}
+      {/* Not in Open Food Facts: the web, checked in the product form before it is used. */}
+      {!m.loading ? (
+        <WebResults
+          what={{ q: m.query }}
+          onPick={(find) => checkWebFind({ find, said: m.query, onSaved: (food) => void chat.pick(m.replyId, m.itemKey, food, item.item) })}
+        />
+      ) : null}
       {/* Find it myself first: other words, a brand, or the barcode on the pack. */}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable

@@ -21,6 +21,10 @@ ssh "$HOST" "cd $REMOTE_DIR/infra && if [ ! -f .env ]; then
         \"\$(openssl rand -hex 24)\" > .env
     echo 'Created infra/.env with new secrets'
 fi
+if ! grep -q '^SEARXNG_SECRET=' .env; then
+    printf 'SEARXNG_SECRET=%s\n' \"\$(openssl rand -hex 24)\" >> .env
+    echo 'Added SEARXNG_SECRET to infra/.env'
+fi
 mkdir -p backups
 chmod +x scripts/*.sh
 docker compose up -d --build --remove-orphans
