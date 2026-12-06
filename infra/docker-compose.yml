@@ -10,6 +10,9 @@ services:
       POSTGRES_DB: calories
       POSTGRES_USER: calories
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in infra/.env}
+    # Only on the server's own localhost: reach it over SSH (e.g. TablePlus "Over SSH").
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
