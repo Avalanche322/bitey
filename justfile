@@ -13,8 +13,8 @@ test_db_url := env("TEST_DATABASE_URL", "postgresql+psycopg://calories@127.0.0.1
 default:
     @just --list --unsorted
 
-# Everything CI checks: server and app
-check: server-check app-check
+# Everything CI checks: server, app and the API types between them
+check: server-check app-check api-check
 
 # ---------- server ----------
 
@@ -88,6 +88,33 @@ app-test *args:
 [group('app')]
 app-start:
     cd app && npx expo start
+
+# ---------- API contract (server OpenAPI → app types) ----------
+
+openapi := "contracts/api/openapi.json"
+api_types := "app/src/shared/api/schema.d.ts"
+
+# Regenerate the OpenAPI schema and the app's TypeScript types from the server's Pydantic models
+[group('api')]
+api-types:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$(dirname {{ openapi }})"
+    (cd server && uv run --frozen python -m tools.openapi "../{{ openapi }}")
+    (cd app && npx openapi-typescript "../{{ openapi }}" -o "../{{ api_types }}" >/dev/null)
+
+# The committed schema and types match the server's models (run `just api-types` if not)
+[group('api')]
+api-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    (cd server && uv run --frozen python -m tools.openapi "$tmp/openapi.json")
+    (cd app && npx openapi-typescript "$tmp/openapi.json" -o "$tmp/schema.d.ts" >/dev/null)
+    if ! diff -u {{ openapi }} "$tmp/openapi.json" || ! diff -u {{ api_types }} "$tmp/schema.d.ts"; then
+        echo "API types are out of date with server schemas: run \`just api-types\` and commit the result." >&2
+        exit 1
+    fi
 
 # ---------- production server ----------
 

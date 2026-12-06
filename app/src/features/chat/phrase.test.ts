@@ -59,10 +59,10 @@ describe('fromServer (LLM items)', () => {
   it('keeps portions in the words and drops units without a number', () => {
     expect(
       fromServer([
-        { food: 'Молоко', qty: 1, unit: 'portion', portion: 'Склянка' },
-        { food: 'кава', qty: null, unit: 'g', portion: null },
-        { food: 'яйце', qty: 2, unit: 'pcs', portion: null },
-        { food: '  ', qty: 1, unit: 'g', portion: null },
+        { food: 'Молоко', qty: 1, unit: 'portion', portion: 'Склянка', grams_each: null },
+        { food: 'кава', qty: null, unit: 'g', portion: null, grams_each: null },
+        { food: 'яйце', qty: 2, unit: 'pcs', portion: null, grams_each: null },
+        { food: '  ', qty: 1, unit: 'g', portion: null, grams_each: null },
       ]),
     ).toEqual([
       { words: 'склянка молоко', qty: 1, unit: null, each: null },
@@ -82,8 +82,8 @@ describe('fromServer (LLM items)', () => {
     const [m, o] = await resolveItems(
       db,
       fromServer([
-        { food: 'молоко', qty: 1, unit: 'portion', portion: 'склянка' },
-        { food: 'вівсянка', qty: 150, unit: 'g', portion: null },
+        { food: 'молоко', qty: 1, unit: 'portion', portion: 'склянка', grams_each: null },
+        { food: 'вівсянка', qty: 150, unit: 'g', portion: null, grams_each: null },
       ]),
     );
     expect(m).toMatchObject({ food: { id: milk.id }, grams: 250, portion: 'склянка' });

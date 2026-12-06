@@ -6,6 +6,8 @@ import { File } from 'expo-file-system';
 
 import type { TableName } from '@/shared/domain/types';
 
+import type { components } from './schema';
+
 export interface ServerConfig {
   baseUrl: string; // e.g. https://vivobook-server.<tailnet>.ts.net
   token: string | null; // null: signed out (only health, register and login work)
@@ -13,15 +15,13 @@ export interface ServerConfig {
   onUnauthorized?: () => void;
 }
 
-export interface Account {
-  id: string;
-  username: string;
-}
+/** Server schemas, generated from its OpenAPI by `just api-types` (never edited by hand). */
+type Schemas = components['schemas'];
 
-export interface AuthResponse {
-  token: string;
-  user: Account;
-}
+/** Who is signed in. Only these two are kept on the phone (features/auth/account.ts). */
+export type Account = Pick<Schemas['UserRead'], 'id' | 'username'>;
+
+export type AuthResponse = Schemas['AuthResponse'];
 
 export class ApiError extends Error {
   constructor(
@@ -32,83 +32,36 @@ export class ApiError extends Error {
   }
 }
 
-export interface SyncChange {
-  table: TableName;
-  row: Record<string, unknown>;
-}
+export type SyncChange = Schemas['SyncChange'];
 
-export interface PushResponse {
-  accepted: { table: TableName; id: string; server_seq: number }[];
-  rejected: SyncChange[];
-  errors: { table: TableName; id: string | null; detail: string }[];
-}
+/** The server's synced tables are the app's (fails to compile when one side adds a table). */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export const SYNC_TABLES_MATCH: Same<SyncChange['table'], TableName> = true;
 
-export interface PullResponse {
-  changes: SyncChange[];
-  cursor: number;
-  has_more: boolean;
-}
+export type PushResponse = Schemas['PushResponse'];
 
-export interface CatalogProduct {
-  code: string;
-  name: string;
-  name_pl: string | null;
-  name_uk: string | null;
-  name_en: string | null;
-  brand: string | null;
-  countries: string[];
-  country_rank: number;
-  kcal_100g: number;
-  protein_100g: number;
-  fat_100g: number;
-  carbs_100g: number;
-  fiber_100g: number | null;
-  nutrition_per: '100g' | '100ml';
-  image_url: string | null;
-  adopted_product_id: string | null;
-}
+export type PullResponse = Schemas['PullResponse'];
 
-export interface CatalogSearchResponse {
-  items: CatalogProduct[];
-  source: 'off' | 'cache';
-  off_available: boolean;
-}
+/**
+ * A product of the Open Food Facts catalog. Without the server's `fetched_at` (when it cached
+ * the product): products read from OFF straight on the phone (off.ts) have none, and nothing
+ * shows it.
+ */
+export type CatalogProduct = Omit<Schemas['CatalogProductRead'], 'fetched_at'>;
+
+export type CatalogSearchResponse = Omit<Schemas['CatalogSearchResponse'], 'items'> & { items: CatalogProduct[] };
 
 /** One food of a phrase, as the server's LLM split it (server/app/ai/llm.py). */
-export interface ParsedItem {
-  food: string;
-  qty: number | null;
-  unit: 'g' | 'kg' | 'ml' | 'l' | 'pcs' | 'portion' | null;
-  portion: string | null;
-  /** The model's estimate of one piece or portion in grams; absent from older servers. */
-  grams_each?: number | null;
-}
+export type ParsedItem = Schemas['ParsedItemRead'];
 
 export type Fetch = typeof fetch;
 
 /** A value per 100 g read from one web page (docs/adr/0010-web-search.md). */
-export interface WebFind {
-  url: string;
-  site: string;
-  title: string;
-  name: string | null;
-  brand: string | null;
-  per: '100g' | '100ml';
-  kcal_100g: number;
-  protein_100g: number;
-  fat_100g: number;
-  carbs_100g: number;
-  fiber_100g: number | null;
-  method: 'jsonld' | 'llm';
-}
+export type WebFind = Schemas['WebFind'];
 
-export type WebSearchError = 'too_many' | 'search_unavailable' | 'model_unavailable' | 'timeout';
+export type WebSearchResponse = Schemas['WebSearchResponse'];
 
-export interface WebSearchResponse {
-  items: WebFind[];
-  source: 'web' | 'cache';
-  error: WebSearchError | null;
-}
+export type WebSearchError = NonNullable<WebSearchResponse['error']>;
 
 const TIMEOUT_MS = 15_000;
 /** Reading pages and the model's work take up to ~1 min the first time. */
@@ -158,7 +111,7 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
   }
 
   return {
-    health: () => request<{ status: string; database: string }>('/health'),
+    health: () => request<Schemas['Health']>('/health'),
     register: (username: string, password: string, deviceName?: string) =>
       request<AuthResponse>('/api/v1/auth/register', {
         method: 'POST',
@@ -182,13 +135,13 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
       request<WebSearchResponse>('/api/v1/catalog/web', { method: 'POST', body: JSON.stringify(what) }, WEB_TIMEOUT_MS),
     /** Split a phrase into foods with the server's LLM. Fails with 503 or a timeout. */
     parse: (text: string) =>
-      request<{ items: ParsedItem[] }>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),
+      request<Schemas['ParseResponse']>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),
     /** Speech to text. `uri` is a local recording (m4a). */
     transcribe: (uri: string) => {
       const body = new FormData();
       // Expo's fetch takes a Blob-like file; React Native's {uri, name, type} part is rejected.
       body.append('audio', new File(uri), 'speech.m4a');
-      return request<{ text: string }>('/api/v1/transcribe', { method: 'POST', body }, AI_TIMEOUT_MS);
+      return request<Schemas['TranscribeResponse']>('/api/v1/transcribe', { method: 'POST', body }, AI_TIMEOUT_MS);
     },
   };
 }

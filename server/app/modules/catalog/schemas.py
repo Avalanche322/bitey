@@ -16,7 +16,10 @@ from app.modules.foods.schemas import PORTION, PRODUCT, PRODUCT_ALIAS
 
 
 class CatalogProductRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    # Defaults are always sent, so the OpenAPI schema (and the app's types) mark them required.
+    model_config = ConfigDict(
+        from_attributes=True, json_schema_serialization_defaults_required=True
+    )
 
     code: str
     name: str
@@ -100,8 +103,13 @@ class WebFind(BaseModel):
     method: Literal["jsonld", "llm"]
 
 
+WebSearchError = Literal["too_many", "search_unavailable", "model_unavailable", "timeout"]
+
+
 class WebSearchResponse(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     items: list[WebFind]
     source: Literal["web", "cache"]
     # Why nothing could be looked up: search or model unavailable, too many searches.
-    error: str | None = None
+    error: WebSearchError | None = None

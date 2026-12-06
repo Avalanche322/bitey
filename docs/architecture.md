@@ -334,14 +334,15 @@ traking-calories/
 ├─ docs/screens.md              опис екранів і користувацьких сценаріїв
 ├─ docs/adr/                    ADR: стек, синхронізація, розрахунок у TS, OFF через API
 ├─ contracts/off/               спільні правила OFF і приклади для тестів сервера й застосунку (ADR 0012)
+├─ contracts/api/openapi.json   схема API з FastAPI (`just api-types`, не редагується вручну)
 ├─ infra/docker-compose.yml     api, postgres, backup
 ├─ infra/scripts/               deploy.sh (rsync + compose up), backup/restore
 ├─ server/                      FastAPI: app/core (config, db, спільне для синхр. таблиць),
 │                               app/modules/{auth,foods,log,sync,catalog,ai}, alembic/,
-│                               tests/<модуль>/, tools/ (бенчмарк, не в образі)
+│                               tests/<модуль>/, tools/ (бенчмарк, вивантаження OpenAPI; не в образі)
 ├─ app/                         Expo (TypeScript, expo-router)
-│  └─ src/{app (лише маршрути), features/<фіча>, shared/{api,db,domain,lib,sync,ui}}
-└─ openapi.json → app/src/api/schema.d.ts (openapi-typescript)
+│  ├─ src/{app (лише маршрути), features/<фіча>, shared/{api,db,domain,lib,sync,ui}}
+   └─ src/shared/api/schema.d.ts  TS-типи з contracts/api/openapi.json (openapi-typescript; `just api-check` у `just check`)
 ```
 
 
@@ -349,6 +350,6 @@ traking-calories/
 
 - `src/app/` — лише маршрути expo-router: кожен файл реекспортує екран своєї фічі (`export { default } from '@/features/foods/add-screen'`), `_layout.tsx` складає провайдери й стек.
 - `src/features/<фіча>/` — екрани, компоненти й хуки однієї фічі: `auth` (вхід, сесія), `sync` (провайдер синхронізації), `catalog` (сторінка OFF, сканер), `foods` (продукти, страви, додавання), `chat` (чат додавання, розбір фрази), `log` (запис журналу), `settings` (профіль, норма), `home` (головний екран, календар, меню).
-- `src/shared/` — те, що не належить жодній фічі: `api` (клієнт сервера), `db` (SQLite: схема, репозиторій, запити, хуки `useDb`/`useData`), `domain` (розрахунки, дати, розбір фраз), `sync` (рушій push/pull без React), `ui` (кіт компонентів, тема, лого), `lib` (навігація, чернетка запису).
+- `src/shared/` — те, що не належить жодній фічі: `api` (клієнт сервера; типи відповідей — зі згенерованого `schema.d.ts`), `db` (SQLite: схема, репозиторій, запити, хуки `useDb`/`useData`), `domain` (розрахунки, дати, розбір фраз), `sync` (рушій push/pull без React), `ui` (кіт компонентів, тема, лого), `lib` (навігація, чернетка запису).
 - Правила перевіряє `src/structure.test.ts`: `shared/` не імпортує фічі й маршрути; фіча бере лише `shared/` і фічі раніше в порядку `auth → sync → catalog → foods → chat → log → settings → home`, тож циклів між фічами немає.
 - Імпорти між папками — через `@/…`, усередині однієї папки — `./…`.

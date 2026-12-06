@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     StringConstraints,
 )
 
@@ -13,6 +14,8 @@ class ParseRequest(BaseModel):
 
 
 class ParsedItemRead(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     food: str
     qty: float | None
     unit: Literal["g", "kg", "ml", "l", "pcs", "portion"] | None

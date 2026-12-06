@@ -18,8 +18,8 @@ function memoryTokens(): TokenStore & { value: string | null } {
   return store;
 }
 
-const olena: AuthResponse = { token: 't-olena', user: { id: 'u-1', username: 'olena' } };
-const taras: AuthResponse = { token: 't-taras', user: { id: 'u-2', username: 'taras' } };
+const olena: AuthResponse = { token: 't-olena', user: { id: 'u-1', username: 'olena', created_at: '2026-01-01T00:00:00Z' } };
+const taras: AuthResponse = { token: 't-taras', user: { id: 'u-2', username: 'taras', created_at: '2026-01-01T00:00:00Z' } };
 
 async function addProduct(db: Awaited<ReturnType<typeof openTestDb>>) {
   return save(db, 'products', {
@@ -44,7 +44,7 @@ it('signing in again as the same user keeps local data and unsynced changes', as
   await dropToken(tokens); // the server refused the session
 
   expect(tokens.value).toBeNull();
-  expect(await loadAccount(db)).toEqual(olena.user); // still knows whose data this is
+  expect(await loadAccount(db)).toEqual({ id: 'u-1', username: 'olena' }); // still knows whose data this is
   await startSession(db, tokens, { ...olena, token: 't-olena-2' });
 
   expect(tokens.value).toBe('t-olena-2');
@@ -63,7 +63,7 @@ it('another user starts from an empty phone', async () => {
 
   expect(await list(db, 'products', { includeDeleted: true })).toEqual([]);
   expect(await getMeta(db, CURSOR_KEY)).toBeNull();
-  expect(await loadAccount(db)).toEqual(taras.user);
+  expect(await loadAccount(db)).toEqual({ id: 'u-2', username: 'taras' });
   expect(tokens.value).toBe('t-taras');
 });
 
