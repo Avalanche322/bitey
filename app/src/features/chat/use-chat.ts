@@ -143,6 +143,8 @@ export function useChat(day: string) {
   // The last sync found the server out of reach: don't wait for its timeout (a phrase's is
   // minutes), go straight to the offline way. The next sync that gets through brings it back.
   const api = sync.state === 'offline' ? null : sync.api;
+  /** Used without a server: working on the phone is the normal way, not worth a note. */
+  const local = sync.state === 'local';
   const [messages, setMessages] = useState<Message[]>([]);
   const [meal, setMeal] = useState<Meal>(mealForTime());
   /** The user message being corrected: the next send replaces it and its answer. */
@@ -199,7 +201,7 @@ export function useChat(day: string) {
         // Through the server, or straight to Open Food Facts when it is out of reach.
         const resp = await searchCatalog(db, api, query);
         catalog = resp.items;
-        if (resp.direct) error = strings().catalog.directNote;
+        if (resp.direct && !local) error = strings().catalog.directNote;
         else if (!resp.off_available) error = strings().chat.offUnavailable;
       } catch (e) {
         error = (e as Error).message;
@@ -216,7 +218,7 @@ export function useChat(day: string) {
         );
       }
     },
-    [api, db, patch, patchItem],
+    [api, db, local, patch, patchItem],
   );
 
   /** Show the search results for an item again, to pick something else. */
@@ -249,7 +251,7 @@ export function useChat(day: string) {
       const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!phrase) return [];
       const offline = () => {
-        say(strings().chat.parsedLocally);
+        if (!local) say(strings().chat.parsedLocally);
         return parsePhrase(phrase);
       };
       if (!api) return offline();
@@ -264,7 +266,7 @@ export function useChat(day: string) {
         done();
       }
     },
-    [api, pending],
+    [api, local, pending],
   );
 
   const send = useCallback(

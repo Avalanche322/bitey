@@ -1,4 +1,7 @@
-/** Sign in or create an account (docs/adr/0007-accounts-and-auth.md). */
+/**
+ * Sign in or create an account (docs/adr/0007-accounts-and-auth.md), or use the app without a
+ * server. From the no-server mode the same screen connects a server later.
+ */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
@@ -50,6 +53,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const expired = auth.status === 'expired';
+  const local = auth.status === 'local'; // connecting a server to what is on the phone
 
   const name = username.trim().toLowerCase();
   const problem =
@@ -85,54 +90,65 @@ export default function Login() {
       <View style={{ alignItems: 'center', paddingTop: 8 }}>
         <Logo size={96} />
       </View>
-      <Title>{auth.status === 'expired' ? sl.signInAgain : 'Bitey'}</Title>
-      {auth.status === 'expired' ? (
-        <Label>{sl.expired}</Label>
-      ) : (
-        <Label>{sl.intro}</Label>
-      )}
-      <Card>
-        <Segmented
-          value={mode}
-          onChange={(v) => {
-            setMode(v);
-            setError(null);
-          }}
-          options={[
-            { value: 'login', label: sl.login },
-            { value: 'register', label: sl.register },
-          ]}
-        />
-        <Field
-          label={sl.username}
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="username"
-          textContentType="username"
-        />
-        <Field
-          label={sl.password}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          textContentType={mode === 'login' ? 'password' : 'newPassword'}
-          onSubmitEditing={submit}
-        />
-        {problem ? <Label muted>{problem}</Label> : null}
-        <Button
-          title={busy ? sl.wait : mode === 'login' ? sl.signIn : sl.create}
-          onPress={submit}
-          disabled={busy || !name || !password || !!problem}
-        />
-        {error ? <Text style={{ color: t.danger }}>{error}</Text> : null}
-      </Card>
-      {auth.status === 'expired' ? <Button title={sl.later} kind="plain" onPress={() => router.back()} /> : null}
-      <Label muted>{s.common.server(SERVER_URL || sl.serverNotSet)}</Label>
+      <Title>{expired ? sl.signInAgain : local ? sl.connectTitle : 'Bitey'}</Title>
+      <Label>{expired ? sl.expired : local ? sl.connectIntro : SERVER_URL ? sl.intro : sl.noServerBuild}</Label>
+      {SERVER_URL ? (
+        <Card>
+          <Segmented
+            value={mode}
+            onChange={(v) => {
+              setMode(v);
+              setError(null);
+            }}
+            options={[
+              { value: 'login', label: sl.login },
+              { value: 'register', label: sl.register },
+            ]}
+          />
+          <Field
+            label={sl.username}
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+          />
+          <Field
+            label={sl.password}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            textContentType={mode === 'login' ? 'password' : 'newPassword'}
+            onSubmitEditing={submit}
+          />
+          {problem ? <Label muted>{problem}</Label> : null}
+          <Button
+            title={busy ? sl.wait : mode === 'login' ? sl.signIn : sl.create}
+            onPress={submit}
+            disabled={busy || !name || !password || !!problem}
+          />
+          {error ? <Text style={{ color: t.danger }}>{error}</Text> : null}
+        </Card>
+      ) : null}
+      {expired || local ? <Button title={sl.later} kind="plain" onPress={() => router.back()} /> : null}
+      {auth.status === 'signed_out' ? (
+        <Card>
+          <Button
+            title={sl.withoutServer}
+            kind={SERVER_URL ? 'secondary' : 'primary'}
+            onPress={async () => {
+              await auth.goWithoutServer();
+              router.replace('/');
+            }}
+          />
+          <Label muted>{sl.withoutServerHint}</Label>
+        </Card>
+      ) : null}
+      {SERVER_URL ? <Label muted>{s.common.server(SERVER_URL)}</Label> : null}
     </Screen>
   );
 }

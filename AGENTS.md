@@ -4,6 +4,8 @@ Bitey is a personal calorie tracker: an iPhone app (Expo / React Native, offline
 and a FastAPI server on a home laptop (`vivobook-server`, reached over Tailscale). The server keeps
 PostgreSQL, syncs phones, searches Open Food Facts and the web, and runs two local AI models:
 qwen3:4b (Ollama) splits food phrases into items, Whisper small (speaches) turns speech into text.
+The app also works with no server at all («Use without a server»: no account, no sync, phone
+parser and Open Food Facts directly; `local` status in `features/auth`), and can connect one later.
 Languages: Ukrainian (default) and English. More in README.md; design decisions in docs/adr/
 (local only, not in git).
 

@@ -1,6 +1,6 @@
 # Bitey
 
-A personal calorie tracker for iPhone that runs on your own home server. Say or type what you ate in plain words («два яйця і сирник», “2 eggs and syrnyky”), check what the app understood, tap **Log**, done. No cloud subscription, no ads, and your food diary never leaves your devices.
+A personal calorie tracker for iPhone, on its own or with your own home server. Say or type what you ate in plain words («два яйця і сирник», “2 eggs and syrnyky”), check what the app understood, tap **Log**, done. No cloud subscription, no ads, and your food diary never leaves your devices.
 
 Repository: `traking-calories`. The app speaks English and Ukrainian: pick one in Settings or in the ☰ menu. Phrases are understood best in Ukrainian.
 
@@ -12,7 +12,7 @@ Repository: `traking-calories`. The app speaks English and Ukrainian: pick one i
 
 ## What, why, for whom
 
-**What.** An iPhone app (Expo / React Native) with its own local database, plus a small FastAPI server on a home laptop. The server keeps everyone's data in PostgreSQL, syncs the phones, searches the Open Food Facts catalogue and runs two small AI models locally: one to understand food phrases and one to turn speech into text.
+**What.** An iPhone app (Expo / React Native) with its own local database. It works on its own, or together with a small FastAPI server on a home laptop. The server keeps everyone's data in PostgreSQL, syncs the phones, searches the Open Food Facts catalogue and runs two small AI models locally: one to understand food phrases and one to turn speech into text.
 
 **Why.** Popular trackers either want a subscription, show ads, send your diary to someone else's cloud, or make you dig through menus for every apple. Bitey aims for the opposite:
 - logging a meal should take one sentence, typed or spoken;
@@ -22,7 +22,7 @@ Repository: `traking-calories`. The app speaks English and Ukrainian: pick one i
 
 **For whom.** One person or a family who:
 - want a fast, private food diary on iPhone;
-- have (or are happy to set up) an always-on machine at home, even an old laptop;
+- for the full version, have (or are happy to set up) an always-on machine at home, even an old laptop; without one the app still works on the phone alone;
 - eat Ukrainian and Polish food and buy products from Polish, Ukrainian and EU shops (catalogue search is ranked PL → UA → EU);
 - are fine with a self-built app installed through Xcode rather than the App Store.
 
@@ -39,9 +39,27 @@ It is not a public service and not a medical tool: the calorie norm is a guideli
 | ![Profile](public/settings.png) | ![Goal and settings](public/norm.png) | ![Light theme](public/home-light.png) |
 | **Profile.** Sex, age, height, weight, activity and aim give a suggested norm. | **Goal and settings.** Calories and macros, language, theme, account, sync state. | **Light theme.** Light, dark or follow the system. |
 
-## Modes
+## Two ways to use it
 
-The phone always writes to its own SQLite first, so logging never waits for the network. What changes is how smart the help is.
+The first screen asks how: sign in to your server, or **Use without a server**.
+
+| | Phone only | Phone + home server |
+|---|---|---|
+| What you need | The app on the iPhone | The app, plus the server (Docker on an always-on machine) and Tailscale |
+| Account and sync | No account; the diary lives only on this phone | Account on your server; phones sync, data is backed up daily |
+| Typed phrase | Rule-based parser on the phone | Local LLM on the server (qwen3:4b), the phone's parser when the server is out of reach |
+| Voice (**Dictate**) | — (the iOS keyboard's own dictation still works) | Whisper on the server |
+| Open Food Facts search and barcode | Directly from the phone | Through the server, cached and shared |
+| **Search the web** | — | SearXNG on the server |
+| Shared family base of foods | — | ✓ |
+
+**Phone only** suits trying the app or one person who does not want to run a server. The data is gone if the phone is lost, so connect a server when you can: Settings → Account → **Connect a server**. Signing in or creating an account there uploads everything logged so far. The server address is built into the app (`EXPO_PUBLIC_SERVER_URL`); a build without it offers only the phone-only way.
+
+**Phone + home server** is the full version, described in the rest of this README.
+
+## Online and offline with a server
+
+With a server, the phone still writes to its own SQLite first, so logging never waits for the network. What changes is how smart the help is.
 
 | | Online (home server reachable) | Offline (no server, internet available) | No network at all |
 |---|---|---|---|
@@ -129,7 +147,7 @@ just server-test              # or: just server-test -k catalog
 
 Development happens in **Expo Go**, on an iPhone or in the Xcode iOS Simulator (`npx expo start --ios`). For an iPhone, the Mac and the iPhone must be on the same Wi-Fi, with Expo Go and Tailscale installed on the iPhone. For everyday use, the app is installed on the iPhone as a regular app (see below).
 
-The server address is built into the app: copy `app/.env.example` to `app/.env` and set `EXPO_PUBLIC_SERVER_URL`. The app holds no secrets: you sign in with a login and password, and the session token is kept in the Keychain.
+The server address is built into the app: copy `app/.env.example` to `app/.env` and set `EXPO_PUBLIC_SERVER_URL` (leave it empty for a phone-only build). The app holds no secrets: you sign in with a login and password, and the session token is kept in the Keychain.
 
 ```bash
 cd app

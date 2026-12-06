@@ -48,6 +48,7 @@ export default function Settings() {
   const ss = s.settings;
   const status = {
     signed_out: ss.signedOut(sync.pending),
+    local: ss.local,
     idle: sync.pending ? ss.waiting(sync.pending) : ss.synced(ago(sync.lastSyncAt)),
     syncing: ss.syncing,
     offline: ss.offline(sync.pending),
@@ -66,40 +67,50 @@ export default function Settings() {
       <Segmented value={theme} options={THEMES.map((value) => ({ value, label: s.theme[value] }))} onChange={chooseTheme} />
 
       <SectionHeader>{ss.account}</SectionHeader>
-      <Card>
-        <Text style={{ color: t.text }}>
-          {auth.account ? ss.signedInAs(auth.account.username) : ss.notSignedIn}
-        </Text>
-        {auth.status === 'expired' ? (
-          <>
-            <Label muted>{ss.sessionEnded}</Label>
-            <Button title={ss.signInAgain} onPress={() => router.push('/login')} />
-          </>
-        ) : null}
-        <Button
-          title={ss.signOut}
-          kind="secondary"
-          onPress={() =>
-            confirmSignOut(sync.pending, async () => {
-              await auth.signOut();
-              draft.clear();
-              router.dismissTo('/'); // the main screen sends a signed-out user to the login
-            })
-          }
-        />
-      </Card>
+      {auth.status === 'local' ? (
+        <Card>
+          <Text style={{ color: t.text }}>{ss.local}</Text>
+          <Label muted>{ss.localHint}</Label>
+          {SERVER_URL ? <Button title={ss.connectServer} onPress={() => router.push('/login')} /> : null}
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <Text style={{ color: t.text }}>
+              {auth.account ? ss.signedInAs(auth.account.username) : ss.notSignedIn}
+            </Text>
+            {auth.status === 'expired' ? (
+              <>
+                <Label muted>{ss.sessionEnded}</Label>
+                <Button title={ss.signInAgain} onPress={() => router.push('/login')} />
+              </>
+            ) : null}
+            <Button
+              title={ss.signOut}
+              kind="secondary"
+              onPress={() =>
+                confirmSignOut(sync.pending, async () => {
+                  await auth.signOut();
+                  draft.clear();
+                  router.dismissTo('/'); // the main screen sends a signed-out user to the login
+                })
+              }
+            />
+          </Card>
 
-      <SectionHeader>{ss.sync}</SectionHeader>
-      <Card>
-        <Text style={{ color: sync.state === 'error' ? t.danger : t.text }}>{status}</Text>
-        {sync.lastResult?.errors.slice(0, 3).map((e) => (
-          <Label muted key={`${e.table}/${e.id}`}>
-            {e.table}: {e.detail}
-          </Label>
-        ))}
-        <Button title={ss.syncNow} kind="secondary" onPress={sync.syncNow} disabled={!sync.api || sync.state === 'syncing'} />
-        <Label muted>{s.common.server(SERVER_URL || ss.notSet)}</Label>
-      </Card>
+          <SectionHeader>{ss.sync}</SectionHeader>
+          <Card>
+            <Text style={{ color: sync.state === 'error' ? t.danger : t.text }}>{status}</Text>
+            {sync.lastResult?.errors.slice(0, 3).map((e) => (
+              <Label muted key={`${e.table}/${e.id}`}>
+                {e.table}: {e.detail}
+              </Label>
+            ))}
+            <Button title={ss.syncNow} kind="secondary" onPress={sync.syncNow} disabled={!sync.api || sync.state === 'syncing'} />
+            <Label muted>{s.common.server(SERVER_URL || ss.notSet)}</Label>
+          </Card>
+        </>
+      )}
 
       <SectionHeader>{ss.about}</SectionHeader>
       <Card>

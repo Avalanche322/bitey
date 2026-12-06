@@ -95,7 +95,7 @@ export function WebResults({
 }) {
   const t = useTheme();
   const s = useStrings();
-  const { api } = useSync();
+  const { api, state: syncState } = useSync();
   // With `auto` the screen shows the spinner from the start, not the button for a moment.
   const [state, setState] = useState<State>({ kind: auto ? 'loading' : 'idle' });
 
@@ -115,6 +115,8 @@ export function WebResults({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The web search runs on the server (SearXNG): nothing to offer without one.
+  if (syncState === 'local') return null;
   if (state.kind === 'idle') {
     return (
       <Pressable

@@ -14,8 +14,11 @@ import { useDb } from '@/shared/db/hooks';
 import { LAST_SYNC_KEY, syncNow, type SyncResult } from '@/shared/sync/engine';
 import { strings } from '@/shared/i18n';
 
-/** signed_out: no valid session (never signed in, or it expired): changes wait locally. */
-export type SyncState = 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error';
+/**
+ * signed_out: no valid session (never signed in, or it expired): changes wait locally.
+ * local: the app is used without a server, there is nothing to sync with.
+ */
+export type SyncState = 'signed_out' | 'local' | 'idle' | 'syncing' | 'offline' | 'error';
 
 interface SyncStatus {
   state: SyncState;
@@ -32,13 +35,15 @@ const AFTER_WRITE_DELAY_MS = 3000;
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const db = useDb();
-  const { api } = useAuth();
+  const { api, status } = useAuth();
+  const local = status === 'local';
   const [state, setState] = useState<SyncState>('signed_out');
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<SyncResult | null>(null);
   const apiRef = useRef<Api | null>(null);
+  const localRef = useRef(false);
 
   const refreshCounters = useCallback(async () => {
     setPending(await countDirty(db));
@@ -48,7 +53,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const run = useCallback(async () => {
     const current = apiRef.current;
     if (!current) {
-      setState('signed_out');
+      setState(localRef.current ? 'local' : 'signed_out');
       await refreshCounters();
       return;
     }
@@ -71,8 +76,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // A new session (sign-in, app start) syncs right away.
   useEffect(() => {
     apiRef.current = api;
+    localRef.current = local;
     run();
-  }, [api, run]);
+  }, [api, local, run]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && run());

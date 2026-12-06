@@ -166,10 +166,15 @@ export default function Home() {
         bottom={keyboard + barHeight + 4}
         right={showChat ? 20 : 16}
         onClose={() => setAddOpen(false)}
-        onVoice={() => {
-          setChatOpen(true);
-          void voice.start();
-        }}
+        // Speech is recognised on the server: without one, the keyboard's own dictation is left.
+        onVoice={
+          status === 'local'
+            ? undefined
+            : () => {
+                setChatOpen(true);
+                void voice.start();
+              }
+        }
         onManual={() => router.push({ pathname: '/add', params: { meal: chat.meal, day } })}
       />
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} />

@@ -5,7 +5,7 @@ import { openTestDb } from '@/shared/db/testing';
 import { CURSOR_KEY } from '@/shared/sync/engine';
 
 import { loadAccount } from './account';
-import { dropToken, endSession, isOtherUser, startSession } from './session';
+import { dropToken, endSession, isLocal, isOtherUser, startLocal, startSession } from './session';
 import type { TokenStore } from './storage';
 
 function memoryTokens(): TokenStore & { value: string | null } {
@@ -88,4 +88,31 @@ it('tells when a different account is about to sign in', () => {
   expect(isOtherUser(null, 'olena')).toBe(false);
   expect(isOtherUser('olena', ' Olena ')).toBe(false);
   expect(isOtherUser('olena', 'taras')).toBe(true);
+});
+
+it('without a server nothing is wiped, and connecting one later keeps what was logged', async () => {
+  const db = await openTestDb();
+  const tokens = memoryTokens();
+  await startLocal(db);
+  const p = await addProduct(db);
+  expect(await isLocal(db)).toBe(true);
+
+  await startSession(db, tokens, olena);
+
+  expect(await isLocal(db)).toBe(false);
+  expect(await getById(db, 'products', p.id)).not.toBeNull();
+  expect(await countDirty(db)).toBe(1); // goes to the server with the first sync
+});
+
+it('theme and language survive logout', async () => {
+  const db = await openTestDb();
+  const tokens = memoryTokens();
+  await startSession(db, tokens, olena);
+  await setMeta(db, 'theme', 'dark');
+  await setMeta(db, 'lang', 'en');
+
+  await endSession(db, tokens, null);
+
+  expect(await getMeta(db, 'theme')).toBe('dark');
+  expect(await getMeta(db, 'lang')).toBe('en');
 });

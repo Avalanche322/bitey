@@ -5,7 +5,7 @@
 import type { Api, AuthResponse } from '@/shared/api/client';
 import type { Db } from '@/shared/db/db';
 import { notifyChange } from '@/shared/db/events';
-import { wipeLocalData } from '@/shared/db/repo';
+import { getMeta, setMeta, wipeLocalData } from '@/shared/db/repo';
 import { syncNow } from '@/shared/sync/engine';
 
 import { loadAccount, saveAccount } from './account';
@@ -14,12 +14,30 @@ import type { TokenStore } from './storage';
 export type SignInMode = 'login' | 'register';
 
 /**
+ * Without a server: the phone is the only place the data lives. No account, no sync; phrases
+ * are parsed on the phone and Open Food Facts is asked directly. A server can be connected
+ * later: signing in then uploads everything logged so far to that account.
+ */
+export const LOCAL_KEY = 'local_mode';
+
+export async function startLocal(db: Db): Promise<void> {
+  await setMeta(db, LOCAL_KEY, '1');
+  notifyChange();
+}
+
+export async function isLocal(db: Db): Promise<boolean> {
+  return (await getMeta(db, LOCAL_KEY)) === '1';
+}
+
+/**
  * Stores a fresh session. The local DB holds one user's data: if someone else signed in on
  * this phone before, their data is removed first (the caller warns about unsynced changes).
+ * Data logged without a server stays and is pushed by the first sync.
  */
 export async function startSession(db: Db, tokens: TokenStore, resp: AuthResponse): Promise<void> {
   const previous = await loadAccount(db);
   if (previous && previous.id !== resp.user.id) await wipeLocalData(db);
+  await setMeta(db, LOCAL_KEY, ''); // data logged without a server now syncs to this account
   await saveAccount(db, resp.user);
   await tokens.set(resp.token);
   notifyChange();

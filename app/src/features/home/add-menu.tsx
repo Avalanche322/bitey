@@ -32,7 +32,8 @@ export function AddMenu({
   bottom: number;
   right: number;
   onClose: () => void;
-  onVoice: () => void;
+  /** No voice choice without it (no server to recognise speech). */
+  onVoice?: () => void;
   onManual: () => void;
 }) {
   const t = useTheme();
@@ -55,7 +56,7 @@ export function AddMenu({
 
   // Closest to the button first: it appears first and sits lowest.
   const choices: Choice[] = [
-    { icon: 'mic', glyph: '🎙', label: s.home.voice, run: onVoice },
+    ...(onVoice ? [{ icon: 'mic', glyph: '🎙', label: s.home.voice, run: onVoice } as Choice] : []),
     { icon: 'square.and.pencil', glyph: '✎', label: s.home.manual, run: onManual },
   ];
   const appear = (k: number) => {

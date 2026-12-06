@@ -56,7 +56,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
   const header = headerHeight(insets.top);
   const panel = Math.min(320, width * 0.82);
   const [theme, chooseTheme] = useThemePreference();
-  const { account } = useAuth();
+  const { account, status } = useAuth();
   const problem = useSyncProblem();
   const [progress] = useState(() => new Animated.Value(0));
   const [visible, setVisible] = useState(open);
@@ -107,7 +107,9 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           style={[StyleSheet.absoluteFill, styles.panelBg]}
           pointerEvents="none"
         />
-        {account ? <Text style={[styles.account, { color: t.muted }]}>{account.username}</Text> : null}
+        {account || status === 'local' ? (
+          <Text style={[styles.account, { color: t.muted }]}>{account?.username ?? s.home.withoutServer}</Text>
+        ) : null}
 
         {problem ? <Item icon="exclamationmark.triangle" glyph="⚠" label={problem} color={t.danger} onPress={() => go('/settings')} /> : null}
 

@@ -184,8 +184,8 @@ export async function countDirty(db: Db): Promise<number> {
   return rows.reduce((acc, r) => acc + r.n, 0);
 }
 
-/** Device settings that are nobody's data and survive logout (e.g. the colour theme). */
-export const DEVICE_META_KEYS: readonly string[] = ['theme'];
+/** Device settings that are nobody's data and survive logout: the colour theme and language. */
+export const DEVICE_META_KEYS: readonly string[] = ['theme', 'lang'];
 
 /**
  * Removes the user's data stored on the phone: all synced rows, the sync cursor and account.

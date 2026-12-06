@@ -1,6 +1,7 @@
 /**
  * Who is signed in. `expired` means the server refused the saved session: the app keeps
  * working offline with the local data and asks to sign in again (docs/adr/0007).
+ * `local` means the user chose to use the app without a server (session.ts, LOCAL_KEY).
  */
 import Constants from 'expo-constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -9,11 +10,11 @@ import { createApi, type Account, type Api } from '@/shared/api/client';
 import { useDb } from '@/shared/db/hooks';
 
 import { loadAccount } from './account';
-import { dropToken, endSession, firstSync, startSession, type SignInMode } from './session';
+import { dropToken, endSession, firstSync, isLocal, startLocal, startSession, type SignInMode } from './session';
 import { deviceTokenStore, SERVER_URL } from './storage';
 import { strings } from '@/shared/i18n';
 
-export type AuthStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired';
+export type AuthStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired' | 'local';
 
 interface AuthState {
   status: AuthStatus;
@@ -22,6 +23,8 @@ interface AuthState {
   api: Api | null;
   signIn(mode: SignInMode, username: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Use the app without a server: no account, no sync, everything stays on the phone. */
+  goWithoutServer(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -35,10 +38,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [saved, savedToken] = await Promise.all([loadAccount(db), tokens.get()]);
+      const [saved, savedToken, local] = await Promise.all([loadAccount(db), tokens.get(), isLocal(db)]);
       setAccount(saved);
       setToken(savedToken);
-      setStatus(!saved ? 'signed_out' : savedToken ? 'signed_in' : 'expired');
+      setStatus(saved ? (savedToken ? 'signed_in' : 'expired') : local ? 'local' : 'signed_out');
     })();
   }, [db]);
 
@@ -77,9 +80,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed_out');
   }, [db, api]);
 
+  const goWithoutServer = useCallback(async () => {
+    await startLocal(db);
+    setStatus('local');
+  }, [db]);
+
   const value = useMemo(
-    () => ({ status, account, api, signIn, signOut }),
-    [status, account, api, signIn, signOut],
+    () => ({ status, account, api, signIn, signOut, goWithoutServer }),
+    [status, account, api, signIn, signOut, goWithoutServer],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

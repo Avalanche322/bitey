@@ -141,7 +141,7 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       {q.length >= 2 ? (
         <>
           <SectionHeader>Open Food Facts</SectionHeader>
-          {offs?.direct ? <Text style={{ color: t.muted, paddingHorizontal: 4 }}>{s.catalog.directNote}</Text> : null}
+          {offs?.direct && sync.state !== 'local' ? <Text style={{ color: t.muted, paddingHorizontal: 4 }}>{s.catalog.directNote}</Text> : null}
           <Card style={{ gap: 0 }}>
             {!offs ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} /> : null}
             {offs?.items.slice(0, 15).map((c, i) => (
