@@ -206,3 +206,18 @@ def test_pull_waits_for_uncommitted_writer(client):
 def test_sync_requires_sign_in(anon_client):
     assert anon_client.get(PULL).status_code == 401
     assert anon_client.post(PUSH, json={"changes": []}).status_code == 401
+
+
+def test_recipe_values_per_100g_sync(client):
+    """Phones before the dish values push recipes without them; newer ones push and pull them."""
+    old = {"id": str(uuid.uuid4()), "name": "Борщ мій", "updated_at": ts(-5)}
+    typed = {"id": str(uuid.uuid4()), "name": "Сирники з кафе", "kcal_100g": 220,
+             "protein_100g": 14, "fat_100g": 9, "carbs_100g": 21, "updated_at": ts(-5)}  # fmt: skip
+    macros_only = {"id": str(uuid.uuid4()), "name": "x", "fat_100g": 3, "updated_at": ts(-5)}
+    body = push(client, ("recipes", old), ("recipes", typed), ("recipes", macros_only))
+    assert {a["id"] for a in body["accepted"]} == {old["id"], typed["id"]}
+    assert "kcal_100g" in body["errors"][0]["detail"]
+
+    rows = {c["row"]["id"]: c["row"] for c in pull(client)["changes"] if c["table"] == "recipes"}
+    assert rows[old["id"]]["kcal_100g"] is None
+    assert (rows[typed["id"]]["kcal_100g"], rows[typed["id"]]["carbs_100g"]) == (220, 21)

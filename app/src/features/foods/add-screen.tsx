@@ -1,6 +1,6 @@
 /**
- * Adding food by hand: pick a product (mine, recent, or from Open Food Facts), then type how
- * many grams were really eaten. Values per 100 g stay as on the pack; the entry is scaled.
+ * «Додати»: pick a product or a dish (recent, mine, Open Food Facts, the web), then say how
+ * much was really eaten, in grams or pieces. Values per 100 g stay as on the pack; the entry is scaled.
  * The other way to add is the chat (text or voice) on the main screen.
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -95,7 +95,7 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
 
   return (
     <>
-      <Field placeholder="Пошук продукту" value={query} onChangeText={onQuery} autoFocus clearButtonMode="while-editing" autoCorrect={false} />
+      <Field placeholder="Пошук продукту чи страви" value={query} onChangeText={onQuery} autoFocus clearButtonMode="while-editing" autoCorrect={false} />
       {!q && recent.length ? (
         <>
           <SectionHeader>Нещодавні</SectionHeader>
@@ -115,14 +115,14 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       ) : null}
       {found.length ? (
         <>
-          <SectionHeader>Мої продукти</SectionHeader>
+          <SectionHeader>Мої продукти й страви</SectionHeader>
           <Card style={{ gap: 0 }}>
             {found.map((f, i) => (
               <View key={`${f.kind}/${f.id}`}>
                 {i > 0 ? <Separator /> : null}
                 <Row
                   title={`${f.isFavorite ? '★ ' : ''}${f.name}`}
-                  subtitle={`${kcal(f.per100.kcal_100g)} ккал / 100 г`}
+                  subtitle={`${f.kind === 'recipe' ? 'страва · ' : ''}${kcal(f.per100.kcal_100g)} ккал / 100 г`}
                   onPress={() => onPick({ food: f, grams: 0 })}
                 />
               </View>
@@ -158,6 +158,7 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       ) : null}
       <Button title="Сканувати штрихкод" kind="secondary" onPress={() => router.push('/scanner')} />
       <Button title="Створити свій продукт" kind="plain" onPress={() => router.push({ pathname: '/product', params: q ? { name: q } : {} })} />
+      <Button title="Створити страву" kind="plain" onPress={() => router.push({ pathname: '/recipe', params: q ? { name: q } : {} })} />
     </>
   );
 }
@@ -209,10 +210,10 @@ function Amount({
       <Text style={{ color: t.muted }}>
         {`На 100 г: ${kcal(p.kcal_100g)} ккал · Б ${grams(p.protein_100g)} · Ж ${grams(p.fat_100g)} · В ${grams(p.carbs_100g)}`}
       </Text>
-      <AmountInput food={picked.catalog ? null : food} start={picked.grams || 100} onGrams={setG} autoFocus onSubmit={log} />
+      <AmountInput food={picked.catalog ? null : food} start={picked.grams || 100} pieces={!picked.grams} onGrams={setG} autoFocus onSubmit={log} />
       <Card>
         <Text style={{ color: t.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{n ? `${kcal(n.kcal)} ккал` : '—'}</Text>
-        <Text style={{ color: t.muted, fontSize: 15 }}>{n ? `Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть грами'}</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>{n ? `Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть кількість'}</Text>
       </Card>
       <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} onChange={onMeal} />
       <Button title="Записати" onPress={log} disabled={!n || saving} />

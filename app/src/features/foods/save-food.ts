@@ -4,7 +4,7 @@ import type { Db } from '@/shared/db/db';
 import { newId } from '@/shared/db/ids';
 import { aliasesFor, portionsFor, productFood, recipeItems, type Food } from '@/shared/db/queries';
 import { getById, list, saveAll, softDelete, type Write } from '@/shared/db/repo';
-import type { Per100, Product } from '@/shared/domain/types';
+import type { Product } from '@/shared/domain/types';
 import { parseNumber } from '@/shared/ui/format';
 
 import type { PortionForm } from './portions-editor';
@@ -88,36 +88,56 @@ export async function adoptCatalog(db: Db, c: CatalogProduct, id: string, said: 
   return productFood((await getById(db, 'products', id))!);
 }
 
-export interface RecipeItemForm {
-  key: string;
-  id?: string;
-  productId: string;
+/** A dish as the form gives it: values per 100 g of the dish (docs/screens.md, «Страва»). */
+export interface DishData {
   name: string;
-  per100: Per100;
-  grams: string;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
 }
 
-export async function saveRecipe(
-  db: Db,
-  id: string | undefined,
-  data: { name: string; cooked_weight_g: number | null; is_favorite: boolean },
-  items: RecipeItemForm[],
-  portions: PortionForm[],
-): Promise<string> {
-  const recipeId = id ?? newId();
-  const valid = items.map((i) => ({ ...i, g: parseNumber(i.grams) })).filter((i) => i.g && i.g > 0);
-  const stored = await recipeItems(db, recipeId);
-  const keep = new Set(valid.map((i) => i.id).filter(Boolean));
-  const itemWrites: Write[] = valid.map((i) => ({
-    table: 'recipe_items',
-    draft: { id: i.id, recipe_id: recipeId, product_id: i.productId, raw_grams: i.g! },
-  }));
-  const p = await portionWrites(db, { kind: 'recipe', id: recipeId }, portions);
+/** The portion that says how much one piece weighs. */
+export const PIECE_NAME = 'шт';
+const isPiece = (name: string) => /^(1\s*)?(шт|штук|штука)/i.test(name.trim());
 
-  await saveAll(db, [{ table: 'recipes', draft: { ...data, id: recipeId } }, ...itemWrites, ...p.writes]);
-  const removedItems = stored.filter((s) => !keep.has(s.id)).map((s) => s.id);
-  if (removedItems.length) await softDelete(db, 'recipe_items', removedItems);
-  if (p.removed.length) await softDelete(db, 'portions', p.removed);
+/** Grams of one piece of the dish, if given. */
+export async function pieceOf(db: Db, recipeId: string) {
+  return (await portionsFor(db, { kind: 'recipe', id: recipeId })).find((p) => isPiece(p.name)) ?? null;
+}
+
+/**
+ * Saves a dish: its values per 100 g and, optionally, the weight of one piece (a portion «шт»,
+ * so the amount can be typed in pieces). Ingredients are not used any more: a dish that had
+ * them keeps the typed values from now on, and its ingredient rows are deleted.
+ */
+export async function saveDish(db: Db, id: string | undefined, data: DishData, pieceG: number | null): Promise<string> {
+  const recipeId = id ?? newId();
+  const before = id ? await getById(db, 'recipes', id) : null;
+  const items = id ? await recipeItems(db, recipeId) : [];
+  const piece = id ? await pieceOf(db, recipeId) : null;
+
+  const writes: Write[] = [
+    {
+      table: 'recipes',
+      draft: {
+        ...data,
+        id: recipeId,
+        cooked_weight_g: null,
+        fiber_100g: null,
+        is_favorite: before?.is_favorite ?? false,
+      },
+    },
+  ];
+  if (pieceG && pieceG > 0) {
+    writes.push({
+      table: 'portions',
+      draft: { id: piece?.id, product_id: null, recipe_id: recipeId, name: piece?.name ?? PIECE_NAME, grams: pieceG },
+    });
+  }
+  await saveAll(db, writes);
+  if (items.length) await softDelete(db, 'recipe_items', items.map((i) => i.id));
+  if (piece && !(pieceG && pieceG > 0)) await softDelete(db, 'portions', [piece.id]);
   return recipeId;
 }
 

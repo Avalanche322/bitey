@@ -139,3 +139,25 @@ def test_profile_rejects_unknown_goal_and_unsafe_pace(client):
     assert client.post("/api/v1/profile", json={"goal": "bulk"}).status_code == 422
     assert client.post("/api/v1/profile", json={"rate_kg_week": 1.5}).status_code == 422
     assert client.post("/api/v1/profile", json={"target_weight_kg": 0}).status_code == 422
+
+
+def test_recipe_with_values_per_100g_and_none(client):
+    """A dish typed from a menu has its own values; one made of ingredients has none."""
+    typed = {"name": "Канапка з лососем", "kcal_100g": 250, "protein_100g": 11, "fat_100g": 12,
+             "carbs_100g": 24}  # fmt: skip
+    resp = client.post("/api/v1/recipes", json=typed)
+    assert resp.status_code == 201, resp.text
+    got = resp.json()
+    assert (got["kcal_100g"], got["protein_100g"], got["fiber_100g"]) == (250, 11, None)
+
+    counted = client.post("/api/v1/recipes", json={"name": "Борщ мій"}).json()
+    assert counted["kcal_100g"] is None and counted["carbs_100g"] is None
+
+
+def test_recipe_values_need_kcal_and_no_negatives(client):
+    assert client.post("/api/v1/recipes", json={"name": "x", "protein_100g": 5}).status_code == 422
+    assert client.post("/api/v1/recipes", json={"name": "x", "kcal_100g": -1}).status_code == 422
+    # PATCH has no cross-field check of its own: the database refuses macros without kcal.
+    recipe = client.post("/api/v1/recipes", json={"name": "x"}).json()
+    resp = client.patch(f"/api/v1/recipes/{recipe['id']}", json={"fat_100g": 3})
+    assert resp.status_code == 422

@@ -1,7 +1,7 @@
 /**
  * Breakfast, lunch, dinner, snacks as an accordion. Tap a meal to open it: its entries (tap
- * to change grams, the bin to remove) and two ways to add: «Вибрати продукт» (search and
- * type the grams) or «Описати» (the chat, text or voice). Long-press a meal to repeat
+ * to change grams, the bin to remove) and two ways to add: «Додати» (a product or a dish:
+ * search and type the grams or pieces) or «Описати» (the chat, text or voice). Long-press a meal to repeat
  * yesterday's or copy it to tomorrow.
  */
 import { router } from 'expo-router';
@@ -112,15 +112,15 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
                   </View>
                 ))}
                 <Separator />
-                {/* Two ways to add: pick a product and type the grams, or describe it in the chat. */}
+                {/* Two ways to add: pick a product or a dish and say how much, or describe it in the chat. */}
                 <View style={styles.addRow}>
                   <Pressable
                     onPress={() => router.push({ pathname: '/add', params: { meal, day } })}
                     accessibilityRole="button"
-                    accessibilityLabel={`Вибрати продукт: ${MEAL_LABEL[meal]}`}
+                    accessibilityLabel={`Додати продукт чи страву: ${MEAL_LABEL[meal]}`}
                     style={({ pressed }) => [styles.addButton, { opacity: pressed ? 0.6 : 1 }]}>
                     <Icon name="plus.circle" glyph="⊕" color={t.text} size={20} />
-                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Вибрати продукт</Text>
+                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Додати</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => onAdd(meal)}

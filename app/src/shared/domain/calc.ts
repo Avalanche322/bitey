@@ -4,7 +4,7 @@
  * when storing a snapshot.
  */
 import { ageOn } from './dates';
-import type { Activity, Goal, LogEntry, Nutrients, Per100, Profile, Sex, WeightGoal } from './types';
+import type { Activity, Goal, LogEntry, Nutrients, Per100, Profile, Recipe, Sex, WeightGoal } from './types';
 
 export const ZERO: Nutrients = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: null };
 
@@ -69,6 +69,20 @@ export function recipePer100(parts: readonly RecipePart[], cookedWeightG: number
     fat_100g: total.fat * k,
     carbs_100g: total.carbs * k,
     fiber_100g: total.fiber === null ? null : total.fiber * k,
+  };
+}
+
+/** Values a dish was given by hand, per 100 g, or null when they are counted from ingredients. */
+export function typedPer100(
+  r: Pick<Recipe, 'kcal_100g' | 'protein_100g' | 'fat_100g' | 'carbs_100g' | 'fiber_100g'>,
+): Per100 | null {
+  if (r.kcal_100g === null) return null;
+  return {
+    kcal_100g: r.kcal_100g,
+    protein_100g: r.protein_100g ?? 0,
+    fat_100g: r.fat_100g ?? 0,
+    carbs_100g: r.carbs_100g ?? 0,
+    fiber_100g: r.fiber_100g,
   };
 }
 

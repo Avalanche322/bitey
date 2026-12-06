@@ -1,6 +1,6 @@
 /** Small set of shared building blocks, so screens stay short and consistent. */
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -117,6 +117,66 @@ export function Field({ label, style, ...input }: TextInputProps & { label?: str
   );
 }
 
+/**
+ * A dropdown: the chosen option in a field like `Field`, tap → the options open right under it
+ * (over what follows), tap one → closed. Give its parent a zIndex above the next siblings.
+ */
+export function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  style,
+  accessibilityLabel,
+}: {
+  label?: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value);
+  return (
+    <View style={[{ gap: 4, zIndex: open ? 10 : 0 }, style]}>
+      {label ? <Text style={{ color: t.muted, fontSize: 13 }}>{label}</Text> : null}
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityValue={{ text: current?.label }}
+        accessibilityState={{ expanded: open }}
+        style={[styles.input, styles.select, { backgroundColor: t.card, borderColor: open ? t.accent : t.border }]}>
+        <Text style={{ color: t.text, fontSize: 17, flexShrink: 1 }} numberOfLines={1}>
+          {current?.label ?? ''}
+        </Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>{open ? '▲' : '▼'}</Text>
+      </Pressable>
+      {open ? (
+        <View style={[styles.selectList, { backgroundColor: t.card, borderColor: t.border }]} accessibilityRole="menu">
+          {options.map((o) => (
+            <Pressable
+              key={o.value}
+              onPress={() => {
+                setOpen(false);
+                onChange(o.value);
+              }}
+              accessibilityRole="menuitem"
+              accessibilityState={{ selected: o.value === value }}
+              style={({ pressed }) => [styles.selectItem, { opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={{ color: o.value === value ? t.accent : t.text, fontSize: 17, fontWeight: o.value === value ? '600' : '400' }}>
+                {o.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function Segmented<T extends string>({
   value,
   options,
@@ -222,6 +282,23 @@ const styles = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 17 },
   segmented: { flexDirection: 'row', borderRadius: 9, padding: 2 },
+  select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: TOUCH },
+  selectList: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  selectItem: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 12 },
   segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: TOUCH - 4, borderRadius: 7 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 44 },

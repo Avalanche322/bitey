@@ -26,6 +26,8 @@ import {
 } from './repo';
 import { openTestDb } from './testing';
 
+const counted = { kcal_100g: null, protein_100g: null, fat_100g: null, carbs_100g: null, fiber_100g: null };
+
 let db: Db & { close(): void };
 beforeEach(async () => {
   db = await openTestDb();
@@ -137,7 +139,7 @@ describe('queries', () => {
     const p = await save(db, 'products', oats);
     await save(db, 'product_aliases', { product_id: p.id, alias: 'геркулес' });
     await save(db, 'products', { ...oats, name: 'Молоко 2%', original_name: 'Mleko', barcode: null, is_favorite: false });
-    await save(db, 'recipes', { name: 'Вівсяна каша', cooked_weight_g: null, is_favorite: false });
+    await save(db, 'recipes', { name: 'Вівсяна каша', cooked_weight_g: null, is_favorite: false, ...counted });
 
     expect((await searchMine(db, 'ГЕРКУЛЕС')).map((f) => f.name)).toEqual(['Вівсянка']);
     expect((await searchMine(db, 'mleko')).map((f) => f.name)).toEqual(['Молоко 2%']);
@@ -157,7 +159,7 @@ describe('queries', () => {
 
   it('recipe nutrients come from ingredients and the cooked weight', async () => {
     const p = await save(db, 'products', oats);
-    const r = await save(db, 'recipes', { name: 'Каша', cooked_weight_g: 300, is_favorite: false });
+    const r = await save(db, 'recipes', { name: 'Каша', cooked_weight_g: 300, is_favorite: false, ...counted });
     await save(db, 'recipe_items', { recipe_id: r.id, product_id: p.id, raw_grams: 100 });
     const [food] = await searchMine(db, 'каша');
     expect(food.per100.kcal_100g).toBeCloseTo(370 / 3);

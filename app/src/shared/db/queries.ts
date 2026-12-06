@@ -1,5 +1,5 @@
 /** Reads the screens need, built on the generic repository. */
-import { forGrams, recipePer100, rounded } from '@/shared/domain/calc';
+import { forGrams, recipePer100, rounded, typedPer100 } from '@/shared/domain/calc';
 import type {
   Goal,
   LogEntry,
@@ -77,7 +77,7 @@ export async function recipeFood(db: Db, recipe: Recipe): Promise<Food> {
     kind: 'recipe',
     id: recipe.id,
     name: recipe.name,
-    per100: recipePer100(parts, recipe.cooked_weight_g),
+    per100: typedPer100(recipe) ?? recipePer100(parts, recipe.cooked_weight_g),
     isFavorite: recipe.is_favorite,
   };
 }

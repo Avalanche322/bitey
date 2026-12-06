@@ -44,7 +44,7 @@ function EntryForm({ entry }: { entry: LogEntry }) {
       <Text style={{ color: t.text, fontSize: 20, fontWeight: '600' }}>{entry.name_snapshot}</Text>
       <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} onChange={setMeal} />
       <AmountInput food={target} start={entry.grams} onGrams={setG} autoFocus onSubmit={onSave} />
-      <Text style={{ color: t.muted }}>{n ? `${kcal(n.kcal)} ккал · Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть грами'}</Text>
+      <Text style={{ color: t.muted }}>{n ? `${kcal(n.kcal)} ккал · Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть кількість'}</Text>
       <Button title="Зберегти" onPress={onSave} disabled={!n} />
       <Button
         title="Видалити запис"

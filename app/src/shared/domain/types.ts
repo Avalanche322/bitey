@@ -54,6 +54,12 @@ export interface Recipe extends SyncFields {
   name: string;
   cooked_weight_g: number | null;
   is_favorite: boolean;
+  /** A dish without ingredients: its values per 100 g typed by hand. null when counted from ingredients. */
+  kcal_100g: number | null;
+  protein_100g: number | null;
+  fat_100g: number | null;
+  carbs_100g: number | null;
+  fiber_100g: number | null;
 }
 
 export interface RecipeItem extends SyncFields {

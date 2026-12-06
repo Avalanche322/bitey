@@ -38,6 +38,19 @@ class RecipeFields(Fields):
     name: str = Field(min_length=1)
     cooked_weight_g: float | None = Field(default=None, gt=0)
     is_favorite: bool = False
+    # Values per 100 g of a dish typed by hand, without ingredients; None when counted.
+    kcal_100g: float | None = Field(default=None, ge=0)
+    protein_100g: float | None = Field(default=None, ge=0)
+    fat_100g: float | None = Field(default=None, ge=0)
+    carbs_100g: float | None = Field(default=None, ge=0)
+    fiber_100g: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _kcal_with_macros(self) -> "RecipeFields":
+        macros = (self.protein_100g, self.fat_100g, self.carbs_100g, self.fiber_100g)
+        if self.kcal_100g is None and any(v is not None for v in macros):
+            raise ValueError("protein, fat, carbs and fiber per 100 g need kcal_100g")
+        return self
 
 
 class RecipeItemFields(Fields):

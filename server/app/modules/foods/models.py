@@ -56,12 +56,27 @@ class Recipe(SyncMixin, Base):
         CheckConstraint(
             "cooked_weight_g IS NULL OR cooked_weight_g > 0", name="cooked_weight_positive"
         ),
+        CheckConstraint(
+            "(kcal_100g IS NULL AND protein_100g IS NULL AND fat_100g IS NULL"
+            " AND carbs_100g IS NULL AND fiber_100g IS NULL)"
+            " OR (kcal_100g IS NOT NULL AND kcal_100g >= 0 AND COALESCE(protein_100g, 0) >= 0"
+            " AND COALESCE(fat_100g, 0) >= 0 AND COALESCE(carbs_100g, 0) >= 0"
+            " AND COALESCE(fiber_100g, 0) >= 0)",
+            name="values_100g",
+        ),
     )
 
     name: Mapped[str] = mapped_column(Text)
     # NULL means "no weight change while cooking": the sum of raw ingredients is used.
     cooked_weight_g: Mapped[float | None] = mapped_column(Float)
     is_favorite: Mapped[bool] = mapped_column(default=False)
+    # A dish without ingredients: its values per 100 g, typed by hand (or from a web find).
+    # With ingredients these stay NULL and the values are counted from them.
+    kcal_100g: Mapped[float | None] = mapped_column(Float)
+    protein_100g: Mapped[float | None] = mapped_column(Float)
+    fat_100g: Mapped[float | None] = mapped_column(Float)
+    carbs_100g: Mapped[float | None] = mapped_column(Float)
+    fiber_100g: Mapped[float | None] = mapped_column(Float)
 
 
 class RecipeItem(SyncMixin, Base):

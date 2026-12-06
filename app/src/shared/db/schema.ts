@@ -97,6 +97,14 @@ ALTER TABLE profile ADD COLUMN target_weight_kg REAL;
   `
 ALTER TABLE products ADD COLUMN source_url TEXT;
 `,
+  // 4: a dish typed with its values per 100 g, without ingredients.
+  `
+ALTER TABLE recipes ADD COLUMN kcal_100g REAL;
+ALTER TABLE recipes ADD COLUMN protein_100g REAL;
+ALTER TABLE recipes ADD COLUMN fat_100g REAL;
+ALTER TABLE recipes ADD COLUMN carbs_100g REAL;
+ALTER TABLE recipes ADD COLUMN fiber_100g REAL;
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {
