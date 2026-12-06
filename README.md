@@ -7,6 +7,21 @@
 - **infra/** — Docker Compose, бекапи, деплой.
 - **docs/** — вимоги, архітектура, екрани, рішення (ADR).
 
+## Команди
+
+Усе типове — у [`justfile`](justfile) (`brew install just`), `just` без аргументів показує список:
+
+```bash
+just check                    # те саме, що CI: сервер (ruff, pytest, alembic check) і застосунок (tsc, eslint, jest)
+just server-fmt               # ruff format + autofix
+just deploy                   # деплой на сервер
+just logs                     # логи API (just logs ollama whisper)
+just ai-log <логін>           # що казали моделям і що вони відповіли
+just bench                    # бенчмарк розбору фраз (~10 хв)
+```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) запускає `just server-check` і `just app-check` на кожен push у `main` і на pull request.
+
 ## Документація
 
 | Документ | Про що |
@@ -37,10 +52,10 @@ docker compose exec api python -m app.cli list-users              # акаунт
 docker compose exec api python -m app.cli reset-password <логін>  # новий пароль, усі сесії завершуються
 ```
 
-Тести (потрібна окрема одноразова БД — вона очищається):
+Тести (одноразова БД у Docker, `calories-test-db` на `127.0.0.1:55432`, очищається тестами — `just` піднімає її сам):
 
 ```bash
-cd server && TEST_DATABASE_URL=postgresql+psycopg://user@host/calories_test uv run pytest
+just server-test              # або: just server-test -k catalog
 ```
 
 ## Застосунок
