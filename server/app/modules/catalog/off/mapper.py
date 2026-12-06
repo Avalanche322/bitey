@@ -2,24 +2,20 @@
 
 from typing import Any
 
-KJ_PER_KCAL = 4.184
+from app.modules.catalog.off.rules import RULES
 
-COUNTRY_RANK = {"en:poland": 0, "en:ukraine": 1}
-EU_COUNTRIES = frozenset(
-    {
-        "en:austria", "en:belgium", "en:bulgaria", "en:croatia", "en:cyprus",
-        "en:czech-republic", "en:denmark", "en:estonia", "en:finland", "en:france",
-        "en:germany", "en:greece", "en:hungary", "en:ireland", "en:italy", "en:latvia",
-        "en:lithuania", "en:luxembourg", "en:malta", "en:netherlands", "en:poland",
-        "en:portugal", "en:romania", "en:slovakia", "en:slovenia", "en:spain", "en:sweden",
-    }
-)  # fmt: skip
+# Shared with the app: contracts/off/rules.json (docs/adr/0012).
+KJ_PER_KCAL: float = RULES["kj_per_kcal"]
+COUNTRY_RANK: dict[str, int] = RULES["country_rank"]
+EU_COUNTRIES = frozenset(RULES["eu_countries"])
+_EU_RANK: int = RULES["eu_rank"]
+_OTHER_RANK: int = RULES["other_rank"]
 
 
 def country_rank(countries: list[str]) -> int:
     """0 = Poland, 1 = Ukraine, 2 = other EU, 3 = elsewhere / unknown."""
-    ranks = [COUNTRY_RANK.get(c, 2 if c in EU_COUNTRIES else 3) for c in countries]
-    return min(ranks, default=3)
+    ranks = [COUNTRY_RANK.get(c, _EU_RANK if c in EU_COUNTRIES else _OTHER_RANK) for c in countries]
+    return min(ranks, default=_OTHER_RANK)
 
 
 def _number(value: Any) -> float | None:

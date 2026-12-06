@@ -23,7 +23,11 @@ services:
     mem_limit: 512m
 
   api:
-    build: ../server
+    build:
+      context: ../server
+      # Open Food Facts rules shared with the app (docs/adr/0012-off-on-the-phone.md)
+      additional_contexts:
+        contracts: ../contracts
     restart: unless-stopped
     depends_on:
       db:

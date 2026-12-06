@@ -1,0 +1,207 @@
+[
+  {
+    "case": "search hit: brand as a tagged list, Poland first",
+    "raw": {
+      "code": "5900120010727",
+      "product_name": "Mleko 2%",
+      "product_name_pl": "Mleko 2%",
+      "brands": [
+        "xx:Łowicz"
+      ],
+      "countries": [
+        "en:poland"
+      ],
+      "nutriments": {
+        "energy-kcal_100g": 44,
+        "proteins_100g": 3.2,
+        "fat_100g": 2,
+        "carbohydrates_100g": 4.8
+      },
+      "image_front_small_url": "https://images.example/1.jpg"
+    },
+    "expected": {
+      "code": "5900120010727",
+      "name": "Mleko 2%",
+      "name_pl": "Mleko 2%",
+      "name_uk": null,
+      "name_en": null,
+      "brand": "Łowicz",
+      "countries": [
+        "en:poland"
+      ],
+      "country_rank": 0,
+      "kcal_100g": 44.0,
+      "protein_100g": 3.2,
+      "fat_100g": 2.0,
+      "carbs_100g": 4.8,
+      "fiber_100g": null,
+      "nutrition_per": "100g",
+      "image_url": "https://images.example/1.jpg"
+    }
+  },
+  {
+    "case": "only kJ: kcal = kJ / 4.184 to one decimal; per 100 ml; EU rank",
+    "raw": {
+      "code": "4000000000001",
+      "product_name": "Vollmilch",
+      "countries": [
+        "en:germany"
+      ],
+      "nutriments": {
+        "energy-kj_100g": 197
+      },
+      "nutrition_data_per": "100ml"
+    },
+    "expected": {
+      "code": "4000000000001",
+      "name": "Vollmilch",
+      "name_pl": null,
+      "name_uk": null,
+      "name_en": null,
+      "brand": null,
+      "countries": [
+        "en:germany"
+      ],
+      "country_rank": 2,
+      "kcal_100g": 47.1,
+      "protein_100g": 0.0,
+      "fat_100g": 0.0,
+      "carbs_100g": 0.0,
+      "fiber_100g": null,
+      "nutrition_per": "100ml",
+      "image_url": null
+    }
+  },
+  {
+    "case": "product API: countries_tags, brands as a plain string, fiber kept",
+    "raw": {
+      "code": "5900820000134",
+      "product_name": "Mleko Łaciate",
+      "brands": "Mlekpol, Łaciate",
+      "countries_tags": [
+        "en:germany",
+        "en:ukraine"
+      ],
+      "nutriments": {
+        "energy-kcal_100g": "50",
+        "proteins_100g": "3.2",
+        "fat_100g": 2,
+        "carbohydrates_100g": 4.7,
+        "fiber_100g": 0.5
+      }
+    },
+    "expected": {
+      "code": "5900820000134",
+      "name": "Mleko Łaciate",
+      "name_pl": null,
+      "name_uk": null,
+      "name_en": null,
+      "brand": "Mlekpol, Łaciate",
+      "countries": [
+        "en:germany",
+        "en:ukraine"
+      ],
+      "country_rank": 1,
+      "kcal_100g": 50.0,
+      "protein_100g": 3.2,
+      "fat_100g": 2.0,
+      "carbs_100g": 4.7,
+      "fiber_100g": 0.5,
+      "nutrition_per": "100g",
+      "image_url": null
+    }
+  },
+  {
+    "case": "no product_name: the Polish, then Ukrainian, then English name",
+    "raw": {
+      "code": "482000000001",
+      "product_name": "  ",
+      "product_name_uk": "Сирок",
+      "product_name_en": "Curd bar",
+      "countries": "en:ukraine, en:poland",
+      "nutriments": {
+        "energy-kcal_100g": 300
+      }
+    },
+    "expected": {
+      "code": "482000000001",
+      "name": "Сирок",
+      "name_pl": null,
+      "name_uk": "Сирок",
+      "name_en": "Curd bar",
+      "brand": null,
+      "countries": [
+        "en:ukraine",
+        "en:poland"
+      ],
+      "country_rank": 0,
+      "kcal_100g": 300.0,
+      "protein_100g": 0.0,
+      "fat_100g": 0.0,
+      "carbs_100g": 0.0,
+      "fiber_100g": null,
+      "nutrition_per": "100g",
+      "image_url": null
+    }
+  },
+  {
+    "case": "negative and garbage numbers are ignored",
+    "raw": {
+      "code": "1",
+      "product_name": "x",
+      "nutriments": {
+        "energy-kcal_100g": "12",
+        "proteins_100g": -3,
+        "fat_100g": "n/a"
+      }
+    },
+    "expected": {
+      "code": "1",
+      "name": "x",
+      "name_pl": null,
+      "name_uk": null,
+      "name_en": null,
+      "brand": null,
+      "countries": [],
+      "country_rank": 3,
+      "kcal_100g": 12.0,
+      "protein_100g": 0.0,
+      "fat_100g": 0.0,
+      "carbs_100g": 0.0,
+      "fiber_100g": null,
+      "nutrition_per": "100g",
+      "image_url": null
+    }
+  },
+  {
+    "case": "no energy value: skipped",
+    "raw": {
+      "code": "2",
+      "product_name": "Water",
+      "nutriments": {
+        "proteins_100g": 0
+      }
+    },
+    "expected": null
+  },
+  {
+    "case": "no code: skipped",
+    "raw": {
+      "product_name": "x",
+      "nutriments": {
+        "energy-kcal_100g": 1
+      }
+    },
+    "expected": null
+  },
+  {
+    "case": "no name at all: skipped",
+    "raw": {
+      "code": "3",
+      "nutriments": {
+        "energy-kcal_100g": 1
+      }
+    },
+    "expected": null
+  }
+]

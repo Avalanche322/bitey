@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { catalogByBarcode } from '@/shared/api/catalog';
 import { ApiError } from '@/shared/api/client';
 import { defaultGrams, productByBarcode, productFood } from '@/shared/db/queries';
 import { takeScanTarget } from './catalog-view';
@@ -42,8 +43,8 @@ export default function Scanner() {
         router.back(); // the add chat on the main screen picks it up
         return;
       }
-      if (!api) throw new ApiError('Сервер не налаштований', null);
-      const catalog = await api.catalogBarcode(code); // warms the server cache; the card loads it again
+      // Through the server (warms its cache; the card loads it again), or OFF straight away.
+      const catalog = await catalogByBarcode(db, api, code);
       if (target) {
         target({ catalog });
         router.back();

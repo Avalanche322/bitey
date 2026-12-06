@@ -15,11 +15,12 @@ from app.core.db import utcnow
 from app.modules.catalog.models import CatalogProduct, CatalogQuery
 from app.modules.catalog.off.client import OffClient, OffUnavailable, to_search_words
 from app.modules.catalog.off.mapper import to_catalog_row
+from app.modules.catalog.off.rules import RULES
 from app.modules.catalog.off.translit import latin_variants
 from app.modules.catalog.schemas import AdoptRequest
 from app.modules.foods.models import Portion, Product, ProductAlias
 
-MIN_QUERY_LENGTH = 2
+MIN_QUERY_LENGTH: int = RULES["search"]["min_query_length"]
 SIMILARITY_THRESHOLD = 0.3
 _UPSERT_COLUMNS = (
     "name", "name_pl", "name_uk", "name_en", "brand", "countries", "country_rank", "kcal_100g",
@@ -103,10 +104,10 @@ def _search_cache(session: Session, query: str, limit: int) -> list[CatalogProdu
 
 # A Cyrillic query with fewer hits than this is also searched in Latin letters: imported
 # products are named that way in OFF («бульдак» finds nothing, «buldak» finds Samyang).
-ENOUGH_HITS = 5
+ENOUGH_HITS: int = RULES["search"]["enough_hits"]
 # While a name is being typed the app searches each pause («пе», «печ», «пече»…). Short
 # beginnings are not worth extra OFF requests in Latin letters (10 a minute in all).
-MIN_LATIN_LENGTH = 4
+MIN_LATIN_LENGTH: int = RULES["search"]["min_latin_length"]
 
 
 def _lookup(

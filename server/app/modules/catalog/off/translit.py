@@ -7,18 +7,15 @@ spell Ye/Yi/Y/Yu/Ya at the start of a word and ie/i/i/iu/ia inside it; ь and ap
 
 import re
 
-_INSIDE = {
-    "а": "a", "б": "b", "в": "v", "г": "h", "ґ": "g", "д": "d", "е": "e", "є": "ie", "ж": "zh",
-    "з": "z", "и": "y", "і": "i", "ї": "i", "й": "i", "к": "k", "л": "l", "м": "m", "н": "n",
-    "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "kh", "ц": "ts",
-    "ч": "ch", "ш": "sh", "щ": "shch", "ь": "", "ю": "iu", "я": "ia", "'": "", "’": "", "ʼ": "",
-    # Russian letters, which turn up in product names and speech too
-    "ы": "y", "э": "e", "ё": "io", "ъ": "",
-}  # fmt: skip
-_WORD_START = {"є": "ye", "ї": "yi", "й": "y", "ю": "yu", "я": "ya"}
-_APOSTROPHES = "'’ʼ"
+from app.modules.catalog.off.rules import RULES
 
-_CYRILLIC = re.compile(r"[а-яіїєґёыэъ]", re.IGNORECASE)
+# The tables live in contracts/off/rules.json, shared with the app (docs/adr/0012).
+_LATIN = RULES["latin"]
+_INSIDE: dict[str, str] = _LATIN["inside"]
+_WORD_START: dict[str, str] = _LATIN["word_start"]
+_APOSTROPHES: str = _LATIN["apostrophes"]
+_G: str = _LATIN["g_letter"]
+_CYRILLIC = re.compile(_LATIN["cyrillic"], re.IGNORECASE)
 
 
 def has_cyrillic(text: str) -> bool:
@@ -31,7 +28,7 @@ def to_latin(text: str, h: str = "h") -> str:
     in_word = False
     for ch in text.lower():
         if ch in _INSIDE:
-            if ch == "г":
+            if ch == _G:
                 out.append(h)
             elif not in_word and ch in _WORD_START:
                 out.append(_WORD_START[ch])
@@ -49,6 +46,6 @@ def latin_variants(text: str) -> list[str]:
     if not has_cyrillic(text):
         return []
     variants = [to_latin(text)]
-    if "г" in text.lower():
-        variants.append(to_latin(text, h="g"))
+    if _G in text.lower():
+        variants.append(to_latin(text, h=_LATIN["g_as"]))
     return variants

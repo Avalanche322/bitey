@@ -17,21 +17,18 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.core.ratelimit import TokenBucket
+from app.modules.catalog.off.rules import RULES
 
 log = logging.getLogger(__name__)
 
-SEARCH_FIELDS = (
-    "code,product_name,product_name_pl,product_name_uk,product_name_en,brands,countries,"
-    "nutriments,nutrition_data_per,image_front_small_url"
-)
-PRODUCT_FIELDS = (
-    "code,product_name,product_name_pl,product_name_uk,product_name_en,brands,countries_tags,"
-    "nutriments,nutrition_data_per,image_front_small_url"
-)
+# Shared with the app: contracts/off/rules.json (docs/adr/0012).
+SEARCH_FIELDS = ",".join(RULES["search_fields"])
+PRODUCT_FIELDS = ",".join(RULES["product_fields"])
+_LANGS: str = RULES["search_langs"]
 
 # Lucene syntax characters; user text is sent as plain words only.
-_LUCENE_SPECIAL = re.compile(r'[+\-!(){}\[\]^"~*?:\\/&|]')
-_BARCODE = re.compile(r"^\d{6,14}$")
+_LUCENE_SPECIAL = re.compile(RULES["lucene_special"])
+_BARCODE = re.compile(RULES["barcode_pattern"])
 
 
 class OffUnavailable(Exception):
@@ -68,7 +65,7 @@ class OffClient:
             # The whole world, no country filter (2026-12-05): imported products and ones whose
             # countries are not filled in are found too.
             "q": words,
-            "langs": "pl,uk,en",
+            "langs": _LANGS,
             "page_size": str(page_size),
             "fields": SEARCH_FIELDS,
         }

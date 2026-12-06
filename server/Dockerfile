@@ -17,6 +17,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY alembic.ini docker-entrypoint.sh ./
 COPY alembic ./alembic
 COPY app ./app
+# Open Food Facts rules shared with the app (docs/adr/0012), read by app/modules/catalog/off/rules.py
+COPY --from=contracts off ./contracts/off
 
 RUN useradd --system --uid 10001 app && chmod +x docker-entrypoint.sh
 USER app

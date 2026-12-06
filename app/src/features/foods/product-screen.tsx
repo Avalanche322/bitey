@@ -22,6 +22,7 @@ import { goBack } from '@/shared/lib/nav';
 import { PortionsEditor, newPortion, type PortionForm } from './portions-editor';
 import { deleteFood, saveProduct } from './save-food';
 import type { ProductSource } from '@/shared/domain/types';
+import { catalogByBarcode } from '@/shared/api/catalog';
 import { useSync } from '@/features/sync/provider';
 import { numberText, parseNumber } from '@/shared/ui/format';
 import { Button, Card, Field, Label, Screen, SectionHeader } from '@/shared/ui/kit';
@@ -98,8 +99,7 @@ export default function ProductScreen() {
           });
           setPortions(stored.map((s) => ({ key: s.id, id: s.id, name: s.name, grams: numberText(s.grams) })));
         } else if (params.code) {
-          if (!api) throw new Error('Сервер не налаштований');
-          const c = await api.catalogBarcode(params.code);
+          const c = await catalogByBarcode(db, api, params.code);
           setForm({
             ...empty,
             name: c.name_uk ?? c.name,

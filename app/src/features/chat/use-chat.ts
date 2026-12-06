@@ -1,7 +1,7 @@
 /**
  * The add chat: the user describes food in words, the app answers with what it understood
  * (my foods, grams, kcal) and logs it once confirmed. The server's LLM splits the phrase into
- * foods; the app's own parser is switched off for now (see `split`). Speech goes
+ * foods; the app's own parser only steps in when the server can't be reached (see `split`). Speech goes
  * to the server's Whisper first and then the same way as typed text.
  *
  * The conversation is the user's history: it stays when the chat is closed and when the app
@@ -9,10 +9,11 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
+import { DIRECT_NOTE, searchCatalog, serverUnreachable } from '@/shared/api/catalog';
 import type { CatalogProduct } from '@/shared/api/client';
 import { forGrams, sum } from '@/shared/domain/calc';
 import { mealForTime } from '@/shared/domain/dates';
-import { amountInGrams, mealFromText, type PhraseItem } from '@/shared/domain/parse';
+import { amountInGrams, mealFromText, parsePhrase, type PhraseItem } from '@/shared/domain/parse';
 import type { LogSource, Meal } from '@/shared/domain/types';
 import { foodById, logItems, searchMine, type Food } from '@/shared/db/queries';
 import { getMeta, setMeta } from '@/shared/db/repo';
@@ -137,7 +138,10 @@ function offeredFood(c: CatalogProduct, id = newId()): Food {
 export function useChat(day: string) {
   const db = useDb();
   const draft = useDraft();
-  const { api } = useSync();
+  const sync = useSync();
+  // The last sync found the server out of reach: don't wait for its timeout (a phrase's is
+  // minutes), go straight to the offline way. The next sync that gets through brings it back.
+  const api = sync.state === 'offline' ? null : sync.api;
   const [messages, setMessages] = useState<Message[]>([]);
   const [meal, setMeal] = useState<Meal>(mealForTime());
   /** The user message being corrected: the next send replaces it and its answer. */
@@ -190,15 +194,14 @@ export function useChat(day: string) {
       const mine = await searchMine(db, query);
       let catalog: CatalogProduct[] = [];
       let error: string | null = null;
-      if (!api) error = 'Немає зв’язку із сервером — показано лише ваші продукти';
-      else {
-        try {
-          const resp = await api.catalogSearch(query);
-          catalog = resp.items;
-          if (!resp.off_available) error = 'Open Food Facts недоступний — показано збережене';
-        } catch (e) {
-          error = (e as Error).message;
-        }
+      try {
+        // Through the server, or straight to Open Food Facts when it is out of reach.
+        const resp = await searchCatalog(db, api, query);
+        catalog = resp.items;
+        if (resp.direct) error = DIRECT_NOTE;
+        else if (!resp.off_available) error = 'Open Food Facts недоступний — показано збережене';
+      } catch (e) {
+        error = (e as Error).message;
       }
       // Nothing of mine: take Open Food Facts' best match right away, marked to check. The
       // search card stays hidden until the user asks for other options.
@@ -235,22 +238,25 @@ export function useChat(day: string) {
   }, []);
 
   /**
-   * Foods of a phrase, by the server's LLM only, or null after saying why not. The app's own
-   * parser is switched off while the model is being tested (2026-12-05): its guesses on long
-   * phrases were worse than waiting a minute for the model.
+   * Foods of a phrase, or null after saying why not. The server's LLM splits it; the app's own
+   * parser only when the server can't be reached at all (offline, no session), and it says so:
+   * its guesses on long phrases are worse than the model's. A model that answered with an
+   * error is not replaced by the parser (2026-12-05: waiting for the model is better).
    */
   const split = useCallback(
     async (phrase: string): Promise<PhraseItem[] | null> => {
       const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!phrase) return [];
-      if (!api) {
-        say('Фразу розбирає модель на сервері, а зв’язку з ним немає. Спробуйте пізніше.');
-        return null;
-      }
+      const offline = () => {
+        say('Сервер недоступний — розібрав фразу сам, без моделі. Перевірте продукти й кількість.');
+        return parsePhrase(phrase);
+      };
+      if (!api) return offline();
       const done = pending('Розбираю… довга фраза може зайняти хвилину');
       try {
         return fromServer((await api.parse(phrase)).items);
       } catch (e) {
+        if (serverUnreachable(e)) return offline();
         say(`Модель не відповіла: ${(e as Error).message}. Торкніться свого повідомлення → «Виправити», щоб спробувати ще раз.`);
         return null;
       } finally {

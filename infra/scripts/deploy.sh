@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploy from the Mac: copy server/ and infra/ to the server and (re)start the stack.
+# Deploy from the Mac: copy server/, contracts/ and infra/ to the server and (re)start the stack.
 #
 # Usage (from the repo root):  ./infra/scripts/deploy.sh
 set -eu
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../.."
 rsync -az --delete \
     --exclude '.venv' --exclude '__pycache__' --exclude '.pytest_cache' --exclude '.ruff_cache' \
     --exclude '.env' --exclude 'backups/' \
-    server infra "$HOST:$REMOTE_DIR/"
+    server contracts infra "$HOST:$REMOTE_DIR/"
 
 # Create infra/.env with random secrets on first deploy. Values never leave the server.
 ssh "$HOST" "cd $REMOTE_DIR/infra && if [ ! -f .env ]; then

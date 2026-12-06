@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Text, View } from 'react-native';
 
+import { DIRECT_NOTE, searchCatalog } from '@/shared/api/catalog';
 import type { CatalogProduct } from '@/shared/api/client';
 import { forGrams, rounded } from '@/shared/domain/calc';
 import { localDay } from '@/shared/domain/dates';
@@ -63,21 +64,26 @@ export default function AddFood() {
 
 function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) => void; onPick: (p: Picked) => void }) {
   const t = useTheme();
-  const { api } = useSync();
+  const sync = useSync();
+  // The last sync found the server out of reach: don't wait for its timeout (a phrase's is
+  // minutes), go straight to the offline way. The next sync that gets through brings it back.
+  const api = sync.state === 'offline' ? null : sync.api;
+  const db = useDb();
   const q = query.trim();
   const recent = useData((db) => recentItems(db, 10), []) ?? [];
   const mine = useData((db) => searchMine(db, q), [q]) ?? [];
-  const [catalog, setCatalog] = useState<{ query: string; items: CatalogProduct[]; error: string | null } | null>(null);
+  const [catalog, setCatalog] = useState<{ query: string; items: CatalogProduct[]; error: string | null; direct?: boolean } | null>(null);
 
   // Open Food Facts after a pause in typing (800 ms: each search costs OFF requests, 10 a
   // minute in all); products already mine are shown above.
   useEffect(() => {
-    if (!api || q.length < 2) return;
+    if (q.length < 2) return;
     let live = true;
     const timer = setTimeout(async () => {
       try {
-        const resp = await api.catalogSearch(q);
-        if (live) setCatalog({ query: q, items: resp.items.filter((c) => !c.adopted_product_id), error: null });
+        // Through the server, or straight to Open Food Facts when it is out of reach.
+        const resp = await searchCatalog(db, api, q);
+        if (live) setCatalog({ query: q, items: resp.items.filter((c) => !c.adopted_product_id), error: null, direct: resp.direct });
       } catch (e) {
         if (live) setCatalog({ query: q, items: [], error: (e as Error).message });
       }
@@ -86,7 +92,7 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       live = false;
       clearTimeout(timer);
     };
-  }, [api, q]);
+  }, [api, db, q]);
 
   const recentIds = new Set(recent.map((r) => r.food.id));
   const found = q ? mine : mine.filter((f) => !recentIds.has(f.id));
@@ -129,9 +135,10 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
           </Card>
         </>
       ) : null}
-      {q.length >= 2 && api ? (
+      {q.length >= 2 ? (
         <>
           <SectionHeader>Open Food Facts</SectionHeader>
+          {offs?.direct ? <Text style={{ color: t.muted, paddingHorizontal: 4 }}>{DIRECT_NOTE}</Text> : null}
           <Card style={{ gap: 0 }}>
             {!offs ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} /> : null}
             {offs?.items.slice(0, 15).map((c, i) => (
