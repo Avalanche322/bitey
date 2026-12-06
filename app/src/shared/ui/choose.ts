@@ -1,5 +1,6 @@
 /** A native action sheet on iOS, an alert with buttons elsewhere. */
 import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { strings } from '@/shared/i18n';
 
 export interface Choice {
   label: string;
@@ -9,7 +10,7 @@ export interface Choice {
 
 export function choose(title: string, options: Choice[]) {
   if (Platform.OS === 'ios') {
-    const labels = [...options.map((o) => o.label), 'Скасувати'];
+    const labels = [...options.map((o) => o.label), strings().common.cancel];
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title,
@@ -22,7 +23,7 @@ export function choose(title: string, options: Choice[]) {
   } else {
     Alert.alert(title, undefined, [
       ...options.map((o) => ({ text: o.label, onPress: o.run, style: o.destructive ? ('destructive' as const) : undefined })),
-      { text: 'Скасувати', style: 'cancel' as const },
+      { text: strings().common.cancel, style: 'cancel' as const },
     ]);
   }
 }

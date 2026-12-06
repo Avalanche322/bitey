@@ -12,6 +12,7 @@ import type { Food } from '@/shared/db/queries';
 import { grams, kcal } from '@/shared/ui/format';
 import { Button, Card, Separator } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { strings, useStrings } from '@/shared/i18n';
 
 /** Products already shown in a list, so the page opens at once, even offline. */
 const seen = new Map<string, CatalogProduct>();
@@ -45,17 +46,7 @@ export function openCatalog(product: CatalogProduct, onChoose?: () => void) {
   router.push({ pathname: '/catalog', params: { code: product.code } });
 }
 
-const COUNTRY: Record<string, string> = {
-  'en:poland': 'Польща',
-  'en:ukraine': 'Україна',
-  'en:germany': 'Німеччина',
-  'en:france': 'Франція',
-  'en:czech-republic': 'Чехія',
-  'en:italy': 'Італія',
-  'en:spain': 'Іспанія',
-  'en:united-kingdom': 'Велика Британія',
-};
-const countryName = (tag: string) => COUNTRY[tag] ?? tag.replace(/^\w+:/, '').replace(/-/g, ' ');
+const countryName = (tag: string) => strings().catalog.countries[tag] ?? tag.replace(/^\w+:/, '').replace(/-/g, ' ');
 
 /** OFF serves each photo in several sizes; the list's 200 px one is too small for a page. */
 export const bigPhoto = (url: string) => url.replace(/\.(100|200)\.jpg$/, '.400.jpg');
@@ -64,14 +55,16 @@ export const offUrl = (code: string) => `https://world.openfoodfacts.org/product
 
 export function CatalogDetails({ product: p }: { product: CatalogProduct }) {
   const t = useTheme();
-  const per = p.nutrition_per === '100ml' ? '100 мл' : '100 г';
+  const s = useStrings();
+  const per = s.u.per(p.nutrition_per === '100ml' ? 'ml' : 'g');
+  const g = (n: number) => `${grams(n)} ${s.u.g}`;
   const names = [p.name_pl, p.name_uk, p.name_en].filter((n, i, all): n is string => !!n && n !== p.name && all.indexOf(n) === i);
   const rows: [string, string][] = [
-    ['Енергія', `${kcal(p.kcal_100g)} ккал`],
-    ['Білки', `${grams(p.protein_100g)} г`],
-    ['Жири', `${grams(p.fat_100g)} г`],
-    ['Вуглеводи', `${grams(p.carbs_100g)} г`],
-    ...(p.fiber_100g != null ? [['Клітковина', `${grams(p.fiber_100g)} г`] as [string, string]] : []),
+    [s.nutrients.energy, `${kcal(p.kcal_100g)} ${s.u.kcal}`],
+    [s.nutrients.protein, g(p.protein_100g)],
+    [s.nutrients.fat, g(p.fat_100g)],
+    [s.nutrients.carbs, g(p.carbs_100g)],
+    ...(p.fiber_100g != null ? [[s.nutrients.fiber, g(p.fiber_100g)] as [string, string]] : []),
   ];
 
   return (
@@ -79,7 +72,7 @@ export function CatalogDetails({ product: p }: { product: CatalogProduct }) {
       {p.image_url ? (
         <Image source={{ uri: bigPhoto(p.image_url) }} placeholder={{ uri: p.image_url }} style={{ height: 240, borderRadius: 12 }} contentFit="contain" />
       ) : (
-        <Text style={{ color: t.muted }}>Фото в Open Food Facts немає</Text>
+        <Text style={{ color: t.muted }}>{s.catalog.noPhoto}</Text>
       )}
       <View style={{ gap: 4 }}>
         <Text style={{ color: t.text, fontSize: 22, fontWeight: '700' }}>{p.name}</Text>
@@ -88,12 +81,12 @@ export function CatalogDetails({ product: p }: { product: CatalogProduct }) {
             {n}
           </Text>
         ))}
-        {p.brand ? <Text style={{ color: t.text, fontSize: 15 }}>{`Бренд: ${p.brand}`}</Text> : null}
-        <Text style={{ color: t.muted, fontSize: 13 }}>{`Штрихкод ${p.code}`}</Text>
-        {p.countries.length ? <Text style={{ color: t.muted, fontSize: 13 }}>{`Продається: ${p.countries.map(countryName).join(', ')}`}</Text> : null}
+        {p.brand ? <Text style={{ color: t.text, fontSize: 15 }}>{s.catalog.brand(p.brand)}</Text> : null}
+        <Text style={{ color: t.muted, fontSize: 13 }}>{s.catalog.barcode(p.code)}</Text>
+        {p.countries.length ? <Text style={{ color: t.muted, fontSize: 13 }}>{s.catalog.soldIn(p.countries.map(countryName).join(', '))}</Text> : null}
       </View>
       <Card style={{ gap: 0 }}>
-        <Text style={{ color: t.muted, fontSize: 13, paddingBottom: 6 }}>{`На ${per}`}</Text>
+        <Text style={{ color: t.muted, fontSize: 13, paddingBottom: 6 }}>{s.catalog.per(per)}</Text>
         {rows.map(([label, value], i) => (
           <View key={label}>
             {i > 0 ? <Separator /> : null}
@@ -104,7 +97,7 @@ export function CatalogDetails({ product: p }: { product: CatalogProduct }) {
           </View>
         ))}
       </Card>
-      <Button title="Відкрити в Open Food Facts" kind="plain" onPress={() => void WebBrowser.openBrowserAsync(offUrl(p.code))} />
+      <Button title={s.catalog.openOff} kind="plain" onPress={() => void WebBrowser.openBrowserAsync(offUrl(p.code))} />
     </>
   );
 }

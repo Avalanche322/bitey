@@ -12,6 +12,7 @@ import { countDirty, getMeta } from '@/shared/db/repo';
 import { useDb } from '@/shared/db/hooks';
 
 import { LAST_SYNC_KEY, syncNow, type SyncResult } from '@/shared/sync/engine';
+import { strings } from '@/shared/i18n';
 
 /** signed_out: no valid session (never signed in, or it expired): changes wait locally. */
 export type SyncState = 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error';
@@ -55,7 +56,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     try {
       const result = await syncNow(db, current);
       setLastResult(result);
-      setMessage(result.errors.length ? `${result.errors.length} змін не прийнято сервером` : null);
+      setMessage(result.errors.length ? strings().settings.rejected(result.errors.length) : null);
       setState(result.errors.length ? 'error' : 'idle');
     } catch (e) {
       const status = e instanceof ApiError ? e.status : undefined;

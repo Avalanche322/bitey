@@ -25,23 +25,26 @@ import { headerHeight, SideMenu } from './side-menu';
 import { useData } from '@/shared/db/hooks';
 import { Backdrop, Card } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 /** The saved session was refused: data stays here, sync waits for a new sign-in. */
 function SessionExpired() {
   const t = useTheme();
+  const s = useStrings();
   return (
     <Pressable
       onPress={() => router.push('/login')}
       accessibilityRole="button"
       style={[styles.banner, { backgroundColor: t.accentSoft }]}>
-      <Text style={{ color: t.text, fontWeight: '600' }}>Сесія завершилась</Text>
-      <Text style={{ color: t.muted }}>Записи зберігаються на телефоні. Торкніться, щоб увійти й синхронізувати.</Text>
+      <Text style={{ color: t.text, fontWeight: '600' }}>{s.home.sessionEnded}</Text>
+      <Text style={{ color: t.muted }}>{s.home.sessionHint}</Text>
     </Pressable>
   );
 }
 
 export default function Home() {
   const t = useTheme();
+  const s = useStrings();
   const { status } = useAuth();
   const insets = useSafeAreaInsets();
   const today = localDay();
@@ -124,7 +127,7 @@ export default function Home() {
           <DaySummary total={totals(entries)} goal={goal} />
           {noOwnGoal ? (
             <Pressable onPress={() => router.push('/settings')} accessibilityRole="link" hitSlop={8} style={styles.hint}>
-              <Text style={{ color: t.accent, fontWeight: '600' }}>Розрахуйте свою норму →</Text>
+              <Text style={{ color: t.accent, fontWeight: '600' }}>{s.home.calcNorm}</Text>
             </Pressable>
           ) : null}
         </Card>

@@ -8,21 +8,22 @@ import { FlatList, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, ty
 
 import { addDays, parseDay, weekOf, weekStart } from '@/shared/domain/dates';
 import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const WEEKS_BACK = 104; // two years of history
 const WEEKS_AHEAD = 4;
 
 function DayCell({ day, selected, today, onPress }: { day: string; selected: boolean; today: boolean; onPress: () => void }) {
   const t = useTheme();
+  const s = useStrings();
   const date = parseDay(day);
-  const weekday = WEEKDAYS[(date.getDay() + 6) % 7];
+  const weekday = s.weekdays[(date.getDay() + 6) % 7];
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={date.toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}
+      accessibilityLabel={date.toLocaleDateString(s.locale, { weekday: 'long', day: 'numeric', month: 'long' })}
       style={styles.cell}>
       <Text style={[styles.weekday, { color: selected ? t.accent : t.muted }]}>{weekday}</Text>
       <View style={styles.dot}>
@@ -46,6 +47,7 @@ function DayCell({ day, selected, today, onPress }: { day: string; selected: boo
 
 export function Calendar({ day, today, onChange }: { day: string; today: string; onChange: (day: string) => void }) {
   const t = useTheme();
+  const s = useStrings();
   const list = useRef<FlatList<string>>(null);
   const dragging = useRef(false); // only a finger swipe changes the day, not scrollToIndex
   const [width, setWidth] = useState(0);
@@ -104,7 +106,7 @@ export function Calendar({ day, today, onChange }: { day: string; today: string;
       )}
       {day !== today ? (
         <Pressable onPress={() => onChange(today)} style={styles.todayLink} accessibilityRole="button">
-          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>До сьогодні</Text>
+          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{s.home.backToToday}</Text>
         </Pressable>
       ) : null}
     </View>

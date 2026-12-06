@@ -27,6 +27,7 @@ import { useSync } from '@/features/sync/provider';
 import { numberText, parseNumber } from '@/shared/ui/format';
 import { Button, Card, Field, Label, Screen, SectionHeader } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { strings, useStrings } from '@/shared/i18n';
 
 interface Form {
   name: string;
@@ -64,6 +65,7 @@ const empty: Form = {
 
 export default function ProductScreen() {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const draft = useDraft();
   const { api } = useSync();
@@ -79,7 +81,7 @@ export default function ProductScreen() {
       try {
         if (params.id) {
           const p = await getById(db, 'products', params.id);
-          if (!p || p.deleted_at) throw new Error('Продукт ще не синхронізовано на цей пристрій');
+          if (!p || p.deleted_at) throw new Error(strings().product.notSynced);
           const aliases = await aliasesFor(db, p.id);
           const stored = await portionsFor(db, { kind: 'product', id: p.id });
           setForm({
@@ -117,7 +119,7 @@ export default function ProductScreen() {
           });
           setPortions([newPortion()]);
         } else if (params.web) {
-          if (!handoff) throw new Error('Знахідка вже недоступна — пошукайте ще раз');
+          if (!handoff) throw new Error(strings().product.findGone);
           const f = handoff.find;
           setForm({
             ...empty,
@@ -148,7 +150,7 @@ export default function ProductScreen() {
     return (
       <Screen edges={[]}>
         <Text style={{ color: t.danger }}>{error}</Text>
-        <Button title="Назад" kind="secondary" onPress={() => goBack('/mine')} />
+        <Button title={s.common.back} kind="secondary" onPress={() => goBack('/mine')} />
       </Screen>
     );
   }
@@ -191,10 +193,10 @@ export default function ProductScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Видалити продукт?', 'Він зникне для всіх. Записи в журналі залишаться.', [
-      { text: 'Скасувати', style: 'cancel' },
+    Alert.alert(s.product.deleteTitle, s.product.deleteBody, [
+      { text: s.common.cancel, style: 'cancel' },
       {
-        text: 'Видалити',
+        text: s.common.delete,
         style: 'destructive',
         onPress: async () => {
           await deleteFood(db, { kind: 'product', id: params.id! });
@@ -203,15 +205,15 @@ export default function ProductScreen() {
       },
     ]);
 
-  const unit = form.per_ml ? '100 мл' : '100 г';
+  const unit = s.u.per(form.per_ml ? 'ml' : 'g');
   return (
     <Screen edges={[]}>
       <Stack.Screen
-        options={{ title: params.id ? 'Продукт' : params.code ? 'Open Food Facts' : params.web ? 'З інтернету' : 'Новий продукт' }}
+        options={{ title: params.id ? s.titles.product : params.code ? 'Open Food Facts' : params.web ? s.product.fromWeb : s.product.newProduct }}
       />
       {params.web ? (
         <Text style={{ color: t.warn, fontSize: 14 }}>
-          Значення прочитані зі сторінки автоматично. Звірте їх з етикеткою й виправте, якщо треба.
+          {s.product.readFromPage}
         </Text>
       ) : null}
       {form.image_url ? (
@@ -219,43 +221,43 @@ export default function ProductScreen() {
       ) : null}
       {form.original_name ? <Label muted>{form.original_name}</Label> : null}
       <Card>
-        <Field label="Назва" value={form.name} onChangeText={(name) => set({ name })} placeholder="Молоко 2%" />
+        <Field label={s.fields.name} value={form.name} onChangeText={(name) => set({ name })} placeholder={s.product.namePlaceholder} />
         <Field
-          label="Синоніми через кому (для пошуку, пізніше — для голосу)"
+          label={s.product.aliases}
           value={form.aliases}
           onChangeText={(aliases) => set({ aliases })}
-          placeholder="молоко, молочко"
+          placeholder={s.product.aliasesPlaceholder}
         />
       </Card>
 
-      <SectionHeader>На {unit}</SectionHeader>
+      <SectionHeader>{s.catalog.per(unit)}</SectionHeader>
       <Card>
-        <Field label="Калорії, ккал" value={form.kcal} onChangeText={(v) => set({ kcal: v })} keyboardType="decimal-pad" />
+        <Field label={s.fields.kcal} value={form.kcal} onChangeText={(v) => set({ kcal: v })} keyboardType="decimal-pad" />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Field style={{ flex: 1 }} label="Білки, г" value={form.protein} onChangeText={(v) => set({ protein: v })} keyboardType="decimal-pad" />
-          <Field style={{ flex: 1 }} label="Жири, г" value={form.fat} onChangeText={(v) => set({ fat: v })} keyboardType="decimal-pad" />
-          <Field style={{ flex: 1 }} label="Вугл., г" value={form.carbs} onChangeText={(v) => set({ carbs: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.protein} value={form.protein} onChangeText={(v) => set({ protein: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.fat} value={form.fat} onChangeText={(v) => set({ fat: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.carbs} value={form.carbs} onChangeText={(v) => set({ carbs: v })} keyboardType="decimal-pad" />
         </View>
-        <Field label="Клітковина, г (необов'язково)" value={form.fiber} onChangeText={(v) => set({ fiber: v })} keyboardType="decimal-pad" />
-        <Field label="Штрихкод" value={form.barcode} onChangeText={(barcode) => set({ barcode })} keyboardType="number-pad" />
-        {form.per_ml ? <Label muted>Значення на 100 мл: у записі 1 мл рахується як 1 г.</Label> : null}
+        <Field label={s.fields.fiber} value={form.fiber} onChangeText={(v) => set({ fiber: v })} keyboardType="decimal-pad" />
+        <Field label={s.fields.barcode} value={form.barcode} onChangeText={(barcode) => set({ barcode })} keyboardType="number-pad" />
+        {form.per_ml ? <Label muted>{s.product.mlNote}</Label> : null}
       </Card>
 
-      <SectionHeader>Порції</SectionHeader>
+      <SectionHeader>{s.product.portions}</SectionHeader>
       <Card>
         <PortionsEditor value={portions} onChange={setPortions} />
       </Card>
 
-      <Button title={params.id ? 'Зберегти' : 'Зберегти в продукти'} onPress={save} disabled={!valid} />
-      {params.id ? <Button title="Видалити продукт" kind="danger" onPress={remove} /> : null}
-      {form.source === 'off' ? <Label muted>Дані: Open Food Facts (ODbL)</Label> : null}
+      <Button title={params.id ? s.common.save : s.product.saveToFoods} onPress={save} disabled={!valid} />
+      {params.id ? <Button title={s.product.deleteProduct} kind="danger" onPress={remove} /> : null}
+      {form.source === 'off' ? <Label muted>{s.product.offData}</Label> : null}
       {form.source === 'web' && form.source_url ? (
         <Pressable
           onPress={() => void WebBrowser.openBrowserAsync(form.source_url!)}
           accessibilityRole="link"
           style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ color: t.accent, fontSize: 15 }} numberOfLines={1}>
-            {`Джерело: ${siteOf(form.source_url)} ↗`}
+            {s.product.source(siteOf(form.source_url))}
           </Text>
         </Pressable>
       ) : null}

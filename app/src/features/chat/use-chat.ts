@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
-import { DIRECT_NOTE, searchCatalog, serverUnreachable } from '@/shared/api/catalog';
+import { searchCatalog, serverUnreachable } from '@/shared/api/catalog';
 import type { CatalogProduct } from '@/shared/api/client';
 import { forGrams, sum } from '@/shared/domain/calc';
 import { mealForTime } from '@/shared/domain/dates';
@@ -23,7 +23,8 @@ import { useDb } from '@/shared/db/hooks';
 import { amountFor, fromServer, resolveItems } from './phrase';
 import { adoptCatalog } from '@/features/foods/save-food';
 import { useSync } from '@/features/sync/provider';
-import { kcal, MEAL_LABEL } from '@/shared/ui/format';
+import { kcal, mealLabel } from '@/shared/ui/format';
+import { strings } from '@/shared/i18n';
 
 export interface ChatItem {
   key: string;
@@ -198,8 +199,8 @@ export function useChat(day: string) {
         // Through the server, or straight to Open Food Facts when it is out of reach.
         const resp = await searchCatalog(db, api, query);
         catalog = resp.items;
-        if (resp.direct) error = DIRECT_NOTE;
-        else if (!resp.off_available) error = 'Open Food Facts недоступний — показано збережене';
+        if (resp.direct) error = strings().catalog.directNote;
+        else if (!resp.off_available) error = strings().chat.offUnavailable;
       } catch (e) {
         error = (e as Error).message;
       }
@@ -248,16 +249,16 @@ export function useChat(day: string) {
       const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!phrase) return [];
       const offline = () => {
-        say('Сервер недоступний — розібрав фразу сам, без моделі. Перевірте продукти й кількість.');
+        say(strings().chat.parsedLocally);
         return parsePhrase(phrase);
       };
       if (!api) return offline();
-      const done = pending('Розбираю… довга фраза може зайняти хвилину');
+      const done = pending(strings().chat.parsing);
       try {
         return fromServer((await api.parse(phrase)).items);
       } catch (e) {
         if (serverUnreachable(e)) return offline();
-        say(`Модель не відповіла: ${(e as Error).message}. Торкніться свого повідомлення → «Виправити», щоб спробувати ще раз.`);
+        say(strings().chat.modelFailed((e as Error).message));
         return null;
       } finally {
         done();
@@ -281,7 +282,7 @@ export function useChat(day: string) {
       if (!resolved.length) {
         setMessages((list) => [
           ...list,
-          { id: newId(), from: 'bot', kind: 'text', text: 'Не зрозумів, що саме. Напишіть продукт і кількість, напр. «2 яйця».' },
+          { id: newId(), from: 'bot', kind: 'text', text: strings().chat.notUnderstood },
         ]);
         return;
       }
@@ -305,16 +306,16 @@ export function useChat(day: string) {
     async (uri: string): Promise<string | null> => {
       const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!api) {
-        say('Голос розпізнає сервер, а зв’язку з ним немає. Опишіть їжу текстом.');
+        say(strings().chat.voiceNeedsServer);
         return null;
       }
-      const done = pending('Розпізнаю голос…');
+      const done = pending(strings().chat.recognizing);
       try {
         const text = (await api.transcribe(uri)).text.trim();
-        if (!text) say('Нічого не почув. Спробуйте ще раз ближче до мікрофона.');
+        if (!text) say(strings().chat.heardNothing);
         return text || null;
       } catch (e) {
-        say(`Не вдалося розпізнати голос: ${(e as Error).message}`);
+        say(strings().chat.voiceFailed((e as Error).message));
         return null;
       } finally {
         done();
@@ -386,7 +387,7 @@ export function useChat(day: string) {
       const total = itemsTotal(items).kcal;
       setMessages((list) => [
         ...list,
-        { id: newId(), from: 'bot', kind: 'text', text: `Записано: ${MEAL_LABEL[reply.meal].toLowerCase()}, ${kcal(total)} ккал.` },
+        { id: newId(), from: 'bot', kind: 'text', text: strings().chat.loggedTo(mealLabel(reply.meal), kcal(total)) },
       ]);
     },
     [day, db, patch],

@@ -7,9 +7,11 @@ import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 import { Logo } from '@/shared/ui/logo';
 import { useSyncProblem } from './menu-state';
+import { useStrings } from '@/shared/i18n';
 
 export function HeaderMenu({ onOpen }: { onOpen: () => void }) {
   const t = useTheme();
+  const s = useStrings();
   const problem = useSyncProblem();
   return (
     <Stack.Screen
@@ -20,7 +22,7 @@ export function HeaderMenu({ onOpen }: { onOpen: () => void }) {
           <Pressable
             onPress={onOpen}
             accessibilityRole="button"
-            accessibilityLabel={problem ? `Меню. ${problem}` : 'Меню'}
+            accessibilityLabel={problem ? s.home.menuProblem(problem) : s.home.menu}
             style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="line.3.horizontal" glyph="☰" color={t.accent} size={22} />
             {problem ? (

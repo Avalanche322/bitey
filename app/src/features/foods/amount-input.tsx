@@ -13,8 +13,9 @@ import { save } from '@/shared/db/repo';
 import { useData, useDb } from '@/shared/db/hooks';
 import { grams, numberText, parseNumber } from '@/shared/ui/format';
 import { Field, Select } from '@/shared/ui/kit';
+import { useStrings } from '@/shared/i18n';
 
-const PIECE = /^(1\s*)?(шт|штук|штука|piece)/i;
+const PIECE = /^(1\s*)?(шт|штук|штука|piece|pc)/i;
 
 /** «1 шт» → «шт», «скибка» stays. */
 const unitName = (portion: string) => portion.replace(/^1\s+/, '');
@@ -42,6 +43,7 @@ export function AmountInput({
   /** Start at «1 шт» when the food has a piece weight (nothing eaten before to start from). */
   pieces?: boolean;
 }) {
+  const s = useStrings();
   const db = useDb();
   const portions = useData((d) => (food ? portionsFor(d, food) : Promise.resolve([])), [food?.kind, food?.id]) ?? [];
   const piece = portions.find((p) => PIECE.test(p.name));
@@ -113,11 +115,11 @@ export function AmountInput({
   };
 
   const g = total(text, unit);
-  const label = unit !== 'g' && g !== null ? `Кількість (${grams(g)} г)` : 'Кількість';
+  const label = s.amount.label(unit !== 'g' && g !== null ? grams(g) : null);
   const options = [
-    { value: 'g', label: 'грами' },
-    { value: 'piece', label: 'штуки' },
-    ...others.map((p) => ({ value: p.id, label: unitName(p.name) })),
+    { value: 'g', label: s.amount.grams },
+    { value: 'piece', label: s.amount.pieces },
+    ...others.map((p) => ({ value: p.id, label: unitName(p.name) === 'шт' ? s.amount.piece : unitName(p.name) })),
   ];
 
   return (
@@ -134,19 +136,19 @@ export function AmountInput({
           autoFocus={autoFocus}
           returnKeyType="done"
           onSubmitEditing={onSubmit}
-          accessibilityLabel="Скільки з'їли"
+          accessibilityLabel={s.amount.a11y}
         />
-        <Select style={{ width: 130 }} value={unit} options={options} onChange={choose} accessibilityLabel="Одиниця: грами чи штуки" />
+        <Select style={{ width: 130 }} value={unit} options={options} onChange={choose} accessibilityLabel={s.amount.unitA11y} />
       </View>
       {unit === 'piece' ? (
         <Field
-          label="1 шт важить, г"
+          label={s.amount.pieceWeight}
           value={pieceText}
           onChangeText={changePiece}
           onBlur={() => void keepPiece()}
           onSubmitEditing={() => void keepPiece()}
           keyboardType="decimal-pad"
-          placeholder="наприклад, 40"
+          placeholder={s.amount.example}
           selectTextOnFocus
         />
       ) : null}

@@ -13,7 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/provider';
 import { Icon, type IconName } from '@/shared/ui/icon';
 import { useTheme } from '@/shared/ui/theme';
-import { THEME_LABEL, useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
+import { useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
+import { LANG_NAME, useStrings, type Lang } from '@/shared/i18n';
+import { useLanguagePreference } from '@/shared/i18n/language';
 
 import { useSyncProblem } from './menu-state';
 
@@ -25,6 +27,8 @@ const THEMES: { value: ThemePreference; icon: IconName; glyph: string }[] = [
   { value: 'dark', icon: 'moon', glyph: '☾' },
   { value: 'system', icon: 'circle.lefthalf.filled', glyph: '◐' },
 ];
+
+const LANGS: Lang[] = ['uk', 'en'];
 
 function Item({ icon, glyph, label, onPress, right, color }: { icon: IconName; glyph: string; label: string; onPress: () => void; right?: React.ReactNode; color?: string }) {
   const t = useTheme();
@@ -43,6 +47,8 @@ function Item({ icon, glyph, label, onPress, right, color }: { icon: IconName; g
 }
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const s = useStrings();
+  const [lang, chooseLang] = useLanguagePreference();
   const scheme = useColorScheme();
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -81,7 +87,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
         <BlurView intensity={28} tint={scheme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, styles.dim]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Закрити меню" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={s.common.closeMenu} />
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal
@@ -105,18 +111,30 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
 
         {problem ? <Item icon="exclamationmark.triangle" glyph="⚠" label={problem} color={t.danger} onPress={() => go('/settings')} /> : null}
 
-        <Item icon="fork.knife" glyph="◍" label="Продукти й страви" onPress={() => go('/mine')} />
-        <Item icon="gearshape" glyph="⚙" label="Налаштування" onPress={() => go('/settings')} />
+        <Item icon="fork.knife" glyph="◍" label={s.titles.foods} onPress={() => go('/mine')} />
+        <Item icon="gearshape" glyph="⚙" label={s.titles.settings} onPress={() => go('/settings')} />
 
-        <Text style={[styles.section, { color: t.muted }]}>Тема</Text>
+        <Text style={[styles.section, { color: t.muted }]}>{s.home.theme}</Text>
         {THEMES.map((o) => (
           <Item
             key={o.value}
             icon={o.icon}
             glyph={o.glyph}
-            label={THEME_LABEL[o.value]}
+            label={s.theme[o.value]}
             onPress={() => chooseTheme(o.value)}
             right={theme === o.value ? <Icon name="checkmark" glyph="✓" color={t.accent} size={17} /> : null}
+          />
+        ))}
+
+        <Text style={[styles.section, { color: t.muted }]}>{s.home.language}</Text>
+        {LANGS.map((value) => (
+          <Item
+            key={value}
+            icon="globe"
+            glyph="◎"
+            label={LANG_NAME[value]}
+            onPress={() => chooseLang(value)}
+            right={lang === value ? <Icon name="checkmark" glyph="✓" color={t.accent} size={17} /> : null}
           />
         ))}
       </Animated.View>

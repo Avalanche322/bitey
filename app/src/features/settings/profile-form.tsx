@@ -6,47 +6,25 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DEFAULT_RATE, goalOn, planGoal, type PlanWarning } from '@/shared/domain/calc';
+import { DEFAULT_RATE, goalOn, planGoal } from '@/shared/domain/calc';
 import { addDays, localDay, maskDate, parseBirthDate } from '@/shared/domain/dates';
 import type { Activity, Draft, Profile, Sex, WeightGoal } from '@/shared/domain/types';
 import { goals as loadGoals, profile as loadProfile, saveGoal } from '@/shared/db/queries';
 import { save } from '@/shared/db/repo';
 import { useData, useDb } from '@/shared/db/hooks';
-import { kcal, numberText, parseNumber } from '@/shared/ui/format';
+import { decimal, kcal, numberText, parseNumber } from '@/shared/ui/format';
 import { Button, Card, Field, Label, SectionHeader, Segmented } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { locale, useStrings } from '@/shared/i18n';
 
-const SEX_OPTIONS: { value: Sex; label: string }[] = [
-  { value: 'female', label: 'Жінка' },
-  { value: 'male', label: 'Чоловік' },
-];
+const SEXES: Sex[] = ['female', 'male'];
 
-const ACTIVITY: { value: Activity; label: string; hint: string }[] = [
-  { value: 'sedentary', label: 'Мінімальна', hint: 'Сидяча робота, майже без тренувань' },
-  { value: 'light', label: 'Легка', hint: 'Прогулянки або 1–3 легкі тренування на тиждень' },
-  { value: 'moderate', label: 'Середня', hint: '3–5 тренувань на тиждень або робота на ногах' },
-  { value: 'active', label: 'Висока', hint: '6–7 тренувань на тиждень або фізична робота' },
-  { value: 'very_active', label: 'Дуже висока', hint: 'Важка фізична праця або два тренування на день' },
-];
+const ACTIVITIES: Activity[] = ['sedentary', 'light', 'moderate', 'active', 'very_active'];
 
-const GOAL_OPTIONS: { value: WeightGoal; label: string }[] = [
-  { value: 'lose', label: 'Схуднути' },
-  { value: 'maintain', label: 'Тримати' },
-  { value: 'gain', label: 'Набрати' },
-];
+const GOALS: WeightGoal[] = ['lose', 'maintain', 'gain'];
 
 const RATES: Record<WeightGoal, number[]> = { lose: [0.25, 0.5, 0.75], maintain: [], gain: [0.25, 0.5] };
 
-const WARNING_TEXT: Record<PlanWarning, string> = {
-  minor: 'До 18 років формули для дорослих не підходять: показано норму для підтримки ваги.',
-  underweight: 'ІМТ нижче 18,5: схуднення не радимо, показано норму для підтримки ваги.',
-  rate_capped: 'Темп зменшено до 1 % ваги на тиждень.',
-  deficit_capped: 'Дефіцит обмежено чвертю від підтримки.',
-  floor: 'Норму піднято до безпечного мінімуму: не нижче базового обміну і 1200 ккал (жінки) / 1500 ккал (чоловіки).',
-  low_carbs: 'Вуглеводів менше 130 г на день — нижче рекомендованого мінімуму.',
-};
-
-const decimal = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 function birthText(iso: string | null): string {
   if (!iso) return '';
@@ -57,7 +35,7 @@ function birthText(iso: string | null): string {
 function dateInWeeks(today: string, weeks: number): string {
   const [y, m, d] = addDays(today, weeks * 7).split('-').map(Number);
   const sameYear = y === Number(today.slice(0, 4));
-  return new Date(y, m - 1, d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
 interface Form {
@@ -95,6 +73,8 @@ function within(text: string, min: number, max: number): number | null {
 
 export function ProfileForm() {
   const t = useTheme();
+  const s = useStrings();
+  const sp = s.profile;
   const db = useDb();
   const today = localDay();
   const stored = useData(loadProfile, []);
@@ -143,35 +123,36 @@ export function ProfileForm() {
   };
 
   const missing = [
-    !form.sex && 'стать',
-    !birthDate && 'дату народження',
-    !draft.height_cm && 'зріст (100–250 см)',
-    !draft.weight_kg && 'вагу (30–300 кг)',
-    !form.activity && 'активність',
+    !form.sex && sp.missing.sex,
+    !birthDate && sp.missing.birth,
+    !draft.height_cm && sp.missing.height,
+    !draft.weight_kg && sp.missing.weight,
+    !form.activity && sp.missing.activity,
   ].filter(Boolean);
 
   return (
     <View style={{ gap: 12 }}>
-      <SectionHeader>Моя норма</SectionHeader>
+      <SectionHeader>{sp.title}</SectionHeader>
       <Card>
-        <Segmented value={form.sex} options={SEX_OPTIONS} onChange={(sex) => edit({ sex })} />
+        <Segmented value={form.sex} options={SEXES.map((value) => ({ value, label: sp[value] }))} onChange={(sex) => edit({ sex })} />
         <Field
-          label="Дата народження"
-          placeholder="дд.мм.рррр"
+          label={sp.birthDate}
+          placeholder={sp.birthPlaceholder}
           value={form.birth}
           onChangeText={(birth) => edit({ birth: maskDate(birth) })}
           keyboardType="number-pad"
           maxLength={10}
         />
-        {form.birth.length >= 10 && !birthDate ? <Text style={{ color: t.danger, fontSize: 13 }}>Дата у форматі 15.06.1996</Text> : null}
+        {form.birth.length >= 10 && !birthDate ? <Text style={{ color: t.danger, fontSize: 13 }}>{sp.birthFormat}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Field style={{ flex: 1 }} label="Зріст, см" value={form.height} onChangeText={(height) => edit({ height })} keyboardType="number-pad" />
-          <Field style={{ flex: 1 }} label="Вага, кг" value={form.weight} onChangeText={(weight) => edit({ weight })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={sp.height} value={form.height} onChangeText={(height) => edit({ height })} keyboardType="number-pad" />
+          <Field style={{ flex: 1 }} label={sp.weight} value={form.weight} onChangeText={(weight) => edit({ weight })} keyboardType="decimal-pad" />
         </View>
 
-        <Label muted>Активність</Label>
+        <Label muted>{sp.activityLabel}</Label>
         <View accessibilityRole="radiogroup" style={{ gap: 6 }}>
-          {ACTIVITY.map((a) => {
+          {ACTIVITIES.map((value) => {
+            const a = { value, ...sp.activity[value] };
             const active = form.activity === a.value;
             return (
               <Pressable
@@ -187,18 +168,18 @@ export function ProfileForm() {
           })}
         </View>
 
-        <Label muted>Мета</Label>
-        <Segmented value={form.goal} options={GOAL_OPTIONS} onChange={chooseGoal} />
+        <Label muted>{sp.goalLabel}</Label>
+        <Segmented value={form.goal} options={GOALS.map((value) => ({ value, label: sp.goals[value] }))} onChange={chooseGoal} />
         {form.goal !== 'maintain' ? (
           <>
-            <Label muted>Темп на тиждень</Label>
+            <Label muted>{sp.pace}</Label>
             <Segmented
               value={String(form.rate)}
-              options={RATES[form.goal].map((r) => ({ value: String(r), label: `${decimal(r)} кг` }))}
+              options={RATES[form.goal].map((r) => ({ value: String(r), label: `${decimal(r, 2)} ${s.u.kg}` }))}
               onChange={(r) => edit({ rate: Number(r) })}
             />
             <Field
-              label="Бажана вага, кг (необов'язково)"
+              label={sp.target}
               value={form.target}
               onChangeText={(text) => edit({ target: text })}
               keyboardType="decimal-pad"
@@ -210,39 +191,39 @@ export function ProfileForm() {
       <Card>
         {plan ? (
           <>
-            <Line label="Базовий обмін" value={`${kcal(plan.bmr)} ккал`} />
-            <Line label="З активністю (підтримка)" value={`${kcal(plan.tdee)} ккал`} />
+            <Line label={sp.bmr} value={`${kcal(plan.bmr)} ${s.u.kcal}`} />
+            <Line label={sp.tdee} value={`${kcal(plan.tdee)} ${s.u.kcal}`} />
             {plan.goal !== 'maintain' ? (
               <Line
-                label={`${plan.goal === 'lose' ? 'Схуднення' : 'Набір'} ${decimal(plan.rateKgWeek)} кг/тиж`}
-                value={`${plan.delta > 0 ? '+' : '−'}${kcal(Math.abs(plan.delta))} ккал`}
+                label={sp.change(plan.goal === 'lose', decimal(plan.rateKgWeek, 2))}
+                value={`${plan.delta > 0 ? '+' : '−'}${kcal(Math.abs(plan.delta))} ${s.u.kcal}`}
               />
             ) : null}
-            <Line label="Норма" value={`${kcal(plan.kcal)} ккал`} strong />
+            <Line label={sp.norm} value={`${kcal(plan.kcal)} ${s.u.kcal}`} strong />
             <Text style={{ color: t.text }}>
-              Б {plan.protein_g} г · Ж {plan.fat_g} г · В {plan.carbs_g} г · клітковина від {plan.fiber_g} г
+              {sp.macros(plan.protein_g, plan.fat_g, plan.carbs_g, plan.fiber_g)}
             </Text>
             {plan.weeksToTarget !== null && target !== null ? (
               <Text style={{ color: t.text }}>
-                До {numberText(target)} кг ≈ {plan.weeksToTarget} тиж. (≈ {dateInWeeks(today, plan.weeksToTarget)})
+                {sp.toTarget(decimal(target, 1), plan.weeksToTarget, dateInWeeks(today, plan.weeksToTarget))}
               </Text>
             ) : null}
             {plan.warnings.map((w) => (
               <Text key={w} style={{ color: t.warn, fontSize: 13 }}>
-                {WARNING_TEXT[w]}
+                {sp.warnings[w]}
               </Text>
             ))}
             <Button
-              title={applied ? 'Застосовано ✓' : busy ? 'Зберігаю…' : 'Застосувати як ціль'}
+              title={applied ? sp.applied : busy ? sp.saving : sp.apply}
               onPress={apply}
               disabled={applied || busy}
             />
           </>
         ) : (
-          <Label muted>Щоб розрахувати норму, вкажіть {missing.join(', ')}.</Label>
+          <Label muted>{sp.needs(missing.join(', '))}</Label>
         )}
         <Text style={{ color: t.muted, fontSize: 12 }}>
-          Орієнтовний розрахунок (Mifflin–St Jeor), не медична порада. При вагітності, годуванні чи хворобах порадьтеся з лікарем.
+          {sp.disclaimer}
         </Text>
       </Card>
     </View>

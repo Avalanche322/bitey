@@ -15,6 +15,7 @@ import { deleteFood, pieceOf, saveDish } from './save-food';
 import { grams, kcal as kcalText, numberText, parseNumber } from '@/shared/ui/format';
 import { Button, Card, Field, Label, Screen, SectionHeader } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 interface Form {
   name: string;
@@ -31,6 +32,7 @@ const oneDecimal = (n: number) => numberText(Math.round(n * 10) / 10);
 
 export default function RecipeScreen() {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const { id, name } = useLocalSearchParams<{ id?: string; name?: string }>();
   const [form, setForm] = useState<Form | null>(id ? null : { ...empty, name: name ?? '' });
@@ -71,10 +73,10 @@ export default function RecipeScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Видалити страву?', 'Вона зникне для всіх. Записи в журналі залишаться.', [
-      { text: 'Скасувати', style: 'cancel' },
+    Alert.alert(s.recipe.deleteTitle, s.recipe.deleteBody, [
+      { text: s.common.cancel, style: 'cancel' },
       {
-        text: 'Видалити',
+        text: s.common.delete,
         style: 'destructive',
         onPress: async () => {
           await deleteFood(db, { kind: 'recipe', id: id! });
@@ -85,11 +87,11 @@ export default function RecipeScreen() {
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: id ? 'Страва' : 'Нова страва' }} />
+      <Stack.Screen options={{ title: id ? s.titles.recipe : s.recipe.newDish }} />
       <Card>
-        <Field label="Назва" value={form.name} onChangeText={(v) => set({ name: v })} placeholder="Сирники" />
+        <Field label={s.fields.name} value={form.name} onChangeText={(v) => set({ name: v })} placeholder={s.recipe.namePlaceholder} />
         <Field
-          label="Одна штука, г (необов'язково)"
+          label={s.recipe.piece}
           value={form.piece}
           onChangeText={(v) => set({ piece: v })}
           keyboardType="decimal-pad"
@@ -97,25 +99,25 @@ export default function RecipeScreen() {
         />
       </Card>
 
-      <SectionHeader>На 100 г</SectionHeader>
+      <SectionHeader>{s.recipe.per100}</SectionHeader>
       <Card>
-        <Field label="Калорії, ккал" value={form.kcal} onChangeText={(v) => set({ kcal: v })} keyboardType="decimal-pad" />
+        <Field label={s.fields.kcal} value={form.kcal} onChangeText={(v) => set({ kcal: v })} keyboardType="decimal-pad" />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Field style={{ flex: 1 }} label="Білки, г" value={form.protein} onChangeText={(v) => set({ protein: v })} keyboardType="decimal-pad" />
-          <Field style={{ flex: 1 }} label="Жири, г" value={form.fat} onChangeText={(v) => set({ fat: v })} keyboardType="decimal-pad" />
-          <Field style={{ flex: 1 }} label="Вугл., г" value={form.carbs} onChangeText={(v) => set({ carbs: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.protein} value={form.protein} onChangeText={(v) => set({ protein: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.fat} value={form.fat} onChangeText={(v) => set({ fat: v })} keyboardType="decimal-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.carbs} value={form.carbs} onChangeText={(v) => set({ carbs: v })} keyboardType="decimal-pad" />
         </View>
       </Card>
 
       {perPiece ? (
         <Text style={{ color: t.muted, fontSize: 15 }}>
-          {`1 шт (${grams(piece!)} г): ${kcalText(perPiece.kcal)} ккал · Б ${grams(perPiece.protein)} · Ж ${grams(perPiece.fat)} · В ${grams(perPiece.carbs)}`}
+          {s.recipe.perPiece(grams(piece!), kcalText(perPiece.kcal), s.macros(grams(perPiece.protein), grams(perPiece.fat), grams(perPiece.carbs)))}
         </Text>
       ) : null}
-      {!pieceOk ? <Label muted>Вага штуки — число більше нуля, або залиште поле порожнім.</Label> : null}
+      {!pieceOk ? <Label muted>{s.recipe.pieceInvalid}</Label> : null}
 
-      <Button title="Зберегти" onPress={save} disabled={!valid} />
-      {id ? <Button title="Видалити страву" kind="danger" onPress={remove} /> : null}
+      <Button title={s.common.save} onPress={save} disabled={!valid} />
+      {id ? <Button title={s.recipe.deleteDish} kind="danger" onPress={remove} /> : null}
     </Screen>
   );
 }

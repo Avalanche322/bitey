@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import { DIRECT_NOTE, searchCatalog } from '@/shared/api/catalog';
+import { searchCatalog } from '@/shared/api/catalog';
 import type { CatalogProduct } from '@/shared/api/client';
 import { forGrams, rounded } from '@/shared/domain/calc';
 import { localDay } from '@/shared/domain/dates';
@@ -22,9 +22,10 @@ import { useData, useDb } from '@/shared/db/hooks';
 import { goBack } from '@/shared/lib/nav';
 import { adoptCatalog } from './save-food';
 import { useSync } from '@/features/sync/provider';
-import { grams, kcal, MEAL_LABEL } from '@/shared/ui/format';
+import { grams, kcal, mealLabel } from '@/shared/ui/format';
 import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Separator } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 /** A food to log: one of mine, or an Open Food Facts product saved to mine on logging. */
 interface Picked {
@@ -44,6 +45,7 @@ const catalogFood = (c: CatalogProduct): Food => ({
 const isMeal = (m: string | undefined): m is Meal => MEALS.includes(m as Meal);
 
 export default function AddFood() {
+  const s = useStrings();
   const params = useLocalSearchParams<{ meal?: string; day?: string }>();
   const [meal, setMeal] = useState<Meal>(isMeal(params.meal) ? params.meal : 'snack');
   const day = params.day ?? localDay();
@@ -52,7 +54,7 @@ export default function AddFood() {
 
   return (
     <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: `Додати: ${MEAL_LABEL[meal].toLowerCase()}` }} />
+      <Stack.Screen options={{ title: s.add.title(mealLabel(meal)) }} />
       {picked ? (
         <Amount key={picked.food.id} picked={picked} meal={meal} day={day} said={query} onMeal={setMeal} onBack={() => setPicked(null)} />
       ) : (
@@ -64,6 +66,7 @@ export default function AddFood() {
 
 function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) => void; onPick: (p: Picked) => void }) {
   const t = useTheme();
+  const s = useStrings();
   const sync = useSync();
   // The last sync found the server out of reach: don't wait for its timeout (a phrase's is
   // minutes), go straight to the offline way. The next sync that gets through brings it back.
@@ -100,17 +103,17 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
 
   return (
     <>
-      <Field placeholder="Пошук продукту чи страви" value={query} onChangeText={onQuery} autoFocus clearButtonMode="while-editing" autoCorrect={false} />
+      <Field placeholder={s.add.placeholder} value={query} onChangeText={onQuery} autoFocus clearButtonMode="while-editing" autoCorrect={false} />
       {!q && recent.length ? (
         <>
-          <SectionHeader>Нещодавні</SectionHeader>
+          <SectionHeader>{s.add.recent}</SectionHeader>
           <Card style={{ gap: 0 }}>
             {recent.map((r, i) => (
               <View key={r.food.id}>
                 {i > 0 ? <Separator /> : null}
                 <Row
                   title={r.food.name}
-                  subtitle={`минулого разу ${grams(r.grams)} г · ${kcal(r.food.per100.kcal_100g)} ккал / 100 г`}
+                  subtitle={s.add.lastTime(grams(r.grams), kcal(r.food.per100.kcal_100g))}
                   onPress={() => onPick({ food: r.food, grams: r.grams })}
                 />
               </View>
@@ -120,14 +123,14 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       ) : null}
       {found.length ? (
         <>
-          <SectionHeader>Продукти й страви</SectionHeader>
+          <SectionHeader>{s.titles.foods}</SectionHeader>
           <Card style={{ gap: 0 }}>
             {found.map((f, i) => (
               <View key={`${f.kind}/${f.id}`}>
                 {i > 0 ? <Separator /> : null}
                 <Row
                   title={f.name}
-                  subtitle={`${f.kind === 'recipe' ? 'страва · ' : ''}${kcal(f.per100.kcal_100g)} ккал / 100 г`}
+                  subtitle={`${f.kind === 'recipe' ? s.add.dish : ''}${s.add.per100(kcal(f.per100.kcal_100g), 'g')}`}
                   onPress={() => onPick({ food: f, grams: 0 })}
                 />
               </View>
@@ -138,7 +141,7 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
       {q.length >= 2 ? (
         <>
           <SectionHeader>Open Food Facts</SectionHeader>
-          {offs?.direct ? <Text style={{ color: t.muted, paddingHorizontal: 4 }}>{DIRECT_NOTE}</Text> : null}
+          {offs?.direct ? <Text style={{ color: t.muted, paddingHorizontal: 4 }}>{s.catalog.directNote}</Text> : null}
           <Card style={{ gap: 0 }}>
             {!offs ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} /> : null}
             {offs?.items.slice(0, 15).map((c, i) => (
@@ -146,13 +149,13 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
                 {i > 0 ? <Separator /> : null}
                 <Row
                   title={c.name_uk ?? c.name}
-                  subtitle={`${c.brand ? `${c.brand} · ` : ''}${kcal(c.kcal_100g)} ккал / 100 ${c.nutrition_per === '100ml' ? 'мл' : 'г'}`}
+                  subtitle={`${c.brand ? `${c.brand} · ` : ''}${s.add.per100(kcal(c.kcal_100g), c.nutrition_per === '100ml' ? 'ml' : 'g')}`}
                   // The product's page first: photo, brand, values, to be sure it is this one.
                   onPress={() => openCatalog(c, () => onPick({ food: catalogFood(c), catalog: c, grams: 0 }))}
                 />
               </View>
             ))}
-            {offs && !offs.items.length ? <Text style={{ color: t.muted }}>{offs.error ?? 'Нічого не знайдено'}</Text> : null}
+            {offs && !offs.items.length ? <Text style={{ color: t.muted }}>{offs.error ?? s.common.nothingFound}</Text> : null}
           </Card>
           {/* A new query starts with the button again. */}
           <WebResults
@@ -162,9 +165,9 @@ function Pick({ query, onQuery, onPick }: { query: string; onQuery: (q: string) 
           />
         </>
       ) : null}
-      <Button title="Сканувати штрихкод" kind="secondary" onPress={() => router.push('/scanner')} />
-      <Button title="Створити свій продукт" kind="plain" onPress={() => router.push({ pathname: '/product', params: q ? { name: q } : {} })} />
-      <Button title="Створити страву" kind="plain" onPress={() => router.push({ pathname: '/recipe', params: q ? { name: q } : {} })} />
+      <Button title={s.common.scanBarcode} kind="secondary" onPress={() => router.push('/scanner')} />
+      <Button title={s.add.createProduct} kind="plain" onPress={() => router.push({ pathname: '/product', params: q ? { name: q } : {} })} />
+      <Button title={s.add.createDish} kind="plain" onPress={() => router.push({ pathname: '/recipe', params: q ? { name: q } : {} })} />
     </>
   );
 }
@@ -185,6 +188,7 @@ function Amount({
   onBack: () => void;
 }) {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const { food } = picked;
   // Last time's amount, else 100 g; the field is selected to retype, or switch to pieces.
@@ -209,21 +213,21 @@ function Amount({
       <Text style={{ color: t.text, fontSize: 20, fontWeight: '600' }}>{food.name}</Text>
       {picked.catalog ? (
         <Text style={{ color: t.warn, fontSize: 13 }}>
-          {`з Open Food Facts${picked.catalog.brand ? ` · ${picked.catalog.brand}` : ''}; збережеться в «Продукти й страви»`}
+          {s.add.fromOff(picked.catalog.brand)}
         </Text>
       ) : null}
-      {picked.catalog ? <Button title="Сторінка продукту" kind="plain" onPress={() => openCatalog(picked.catalog!)} /> : null}
+      {picked.catalog ? <Button title={s.add.productPage} kind="plain" onPress={() => openCatalog(picked.catalog!)} /> : null}
       <Text style={{ color: t.muted }}>
-        {`На 100 г: ${kcal(p.kcal_100g)} ккал · Б ${grams(p.protein_100g)} · Ж ${grams(p.fat_100g)} · В ${grams(p.carbs_100g)}`}
+        {s.add.per100Line(kcal(p.kcal_100g), s.macros(grams(p.protein_100g), grams(p.fat_100g), grams(p.carbs_100g)))}
       </Text>
       <AmountInput food={picked.catalog ? null : food} start={picked.grams || 100} pieces={!picked.grams} onGrams={setG} autoFocus onSubmit={log} />
       <Card>
-        <Text style={{ color: t.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{n ? `${kcal(n.kcal)} ккал` : '—'}</Text>
-        <Text style={{ color: t.muted, fontSize: 15 }}>{n ? `Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть кількість'}</Text>
+        <Text style={{ color: t.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{n ? `${kcal(n.kcal)} ${s.u.kcal}` : '—'}</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>{n ? s.macros(grams(n.protein), grams(n.fat), grams(n.carbs)) : s.common.enterAmount}</Text>
       </Card>
-      <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} onChange={onMeal} />
-      <Button title="Записати" onPress={log} disabled={!n || saving} />
-      <Button title="Інший продукт" kind="plain" onPress={onBack} />
+      <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: mealLabel(m) }))} onChange={onMeal} />
+      <Button title={s.common.log} onPress={log} disabled={!n || saving} />
+      <Button title={s.add.otherProduct} kind="plain" onPress={onBack} />
     </>
   );
 }

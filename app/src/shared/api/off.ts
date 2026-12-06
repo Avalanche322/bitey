@@ -8,6 +8,7 @@
  */
 import rules from '../../../../contracts/off/rules.json';
 import type { CatalogProduct } from './client';
+import { strings } from '@/shared/i18n';
 
 const SEARCH_URL = 'https://search.openfoodfacts.org/search';
 const PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product';
@@ -48,7 +49,6 @@ export class TokenBucket {
 
 const searchBucket = new TokenBucket(rules.limits_per_minute.search);
 const productBucket = new TokenBucket(rules.limits_per_minute.product);
-const BUSY = 'Open Food Facts просить зачекати — спробуйте за хвилину';
 
 type Raw = Record<string, unknown>;
 export type Fetch = typeof fetch;
@@ -196,7 +196,7 @@ export interface OffOptions {
 }
 
 async function searchOnce(words: string, limit: number, o: OffOptions): Promise<CatalogProduct[]> {
-  if (!searchBucket.tryAcquire()) throw new OffBusy(BUSY);
+  if (!searchBucket.tryAcquire()) throw new OffBusy(strings().catalog.offBusy);
   const params = new URLSearchParams({ q: words, langs: rules.search_langs, page_size: String(limit), fields: SEARCH_FIELDS });
   const data = await getJson(o.fetchImpl ?? fetch, `${SEARCH_URL}?${params}`, o.headers ?? {});
   if (!Array.isArray(data.hits)) throw new OffUnavailable('unexpected search response');
@@ -223,7 +223,7 @@ export async function offSearch(phrase: string, limit = 20, o: OffOptions = {}):
 /** The product with this barcode, or null if OFF doesn't know it. */
 export async function offProduct(code: string, o: OffOptions = {}): Promise<CatalogProduct | null> {
   if (!BARCODE.test(code)) return null;
-  if (!productBucket.tryAcquire()) throw new OffBusy(BUSY);
+  if (!productBucket.tryAcquire()) throw new OffBusy(strings().catalog.offBusy);
   const params = new URLSearchParams({ fields: PRODUCT_FIELDS });
   const data = await getJson(o.fetchImpl ?? fetch, `${PRODUCT_URL}/${code}?${params}`, o.headers ?? {}, true);
   if (data.status !== 1 || !data.product || typeof data.product !== 'object') return null;

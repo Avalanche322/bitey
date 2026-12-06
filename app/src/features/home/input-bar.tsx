@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/shared/ui/icon';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 export const INPUT_BAR_HEIGHT = 76;
 
@@ -72,6 +73,7 @@ export function InputBar({
   onHeight?: (height: number) => void;
 }) {
   const t = useTheme();
+  const s = useStrings();
   const insets = useSafeAreaInsets();
   const typed = value.trim().length > 0;
   const [lines, setLines] = useState(1);
@@ -104,7 +106,7 @@ export function InputBar({
         <Pressable
           onPress={voice.cancel}
           accessibilityRole="button"
-          accessibilityLabel="Скасувати запис"
+          accessibilityLabel={s.input.cancelRecording}
           style={({ pressed }) => [styles.round, { backgroundColor: t.track, borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="xmark" glyph="✕" color={t.text} size={20} />
         </Pressable>
@@ -112,7 +114,7 @@ export function InputBar({
         <Pressable
           onPress={() => router.push('/scanner')}
           accessibilityRole="button"
-          accessibilityLabel="Сканувати штрихкод"
+          accessibilityLabel={s.common.scanBarcode}
           style={({ pressed }) => [styles.round, { backgroundColor: t.track, borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="barcode.viewfinder" glyph="▦" color={t.text} size={22} />
         </Pressable>
@@ -122,7 +124,7 @@ export function InputBar({
           <View style={styles.recording} accessibilityLiveRegion="polite">
             <View style={[styles.dot, { backgroundColor: voice.recording ? t.danger : t.muted }]} />
             <Text style={{ flex: 1, color: t.text, fontSize: 17 }} numberOfLines={1}>
-              {voice.recording ? 'Слухаю…' : 'Вмикаю мікрофон…'}
+              {voice.recording ? s.input.listening : s.input.micStarting}
             </Text>
             <Text style={{ color: t.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>
               {`${clock(voice.seconds)} / ${clock(voice.max)}`}
@@ -157,10 +159,10 @@ export function InputBar({
             returnKeyType="send"
             multiline
             scrollEnabled={shown < lines}
-            placeholder="Що ви з'їли?"
+            placeholder={s.input.placeholder}
             placeholderTextColor={t.muted}
             autoCorrect={false}
-            accessibilityLabel="Що ви з'їли"
+            accessibilityLabel={s.input.a11y}
             style={[styles.input, { color: t.text, height: shown * LINE + PAD * 2 }]}
           />
         </View>
@@ -168,7 +170,7 @@ export function InputBar({
       <Pressable
         onPress={voice.active ? voice.done : typed ? onSend : onMenu}
         accessibilityRole="button"
-        accessibilityLabel={voice.active ? 'Готово' : typed ? 'Надіслати' : 'Додати: голосом або вручну'}
+        accessibilityLabel={voice.active ? s.input.done : typed ? s.input.send : s.input.addMenu}
         accessibilityState={idle ? { expanded: menuOpen } : undefined}
         style={({ pressed }) => [styles.round, styles.mic, { opacity: pressed ? 0.8 : 1 }]}>
         <LinearGradient

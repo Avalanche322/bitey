@@ -8,16 +8,18 @@ import { Text } from 'react-native';
 import { Button, Card, Screen } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
 import { checkWebFind, WebResults, webSearchTarget } from './web-finds';
+import { useStrings } from '@/shared/i18n';
 
 export default function WebSearchScreen() {
   const t = useTheme();
+  const s = useStrings();
   const { barcode, key } = useLocalSearchParams<{ barcode: string; key?: string }>();
   const onSaved = key ? webSearchTarget(key) : undefined;
 
   return (
     <Screen edges={['bottom']}>
       <Text style={{ color: t.muted, fontSize: 15 }}>
-        {`Штрихкоду ${barcode} немає в Open Food Facts. Шукаю сторінки з ним в інтернеті.`}
+        {s.web.barcodeSearching(barcode)}
       </Text>
       <Card>
         <WebResults
@@ -27,7 +29,7 @@ export default function WebSearchScreen() {
         />
       </Card>
       <Button
-        title="Створити вручну"
+        title={s.common.createManually}
         kind="secondary"
         onPress={() => router.replace({ pathname: '/product', params: { barcode, add: '1' } })}
       />

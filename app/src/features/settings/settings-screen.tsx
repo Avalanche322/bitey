@@ -10,27 +10,30 @@ import { ProfileForm } from './profile-form';
 import { useSync } from '@/features/sync/provider';
 import { Button, Card, Label, Screen, SectionHeader, Segmented } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
-import { THEME_LABEL, useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
+import { useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
+import { LANG_NAME, locale, strings, useStrings, type Lang } from '@/shared/i18n';
+import { useLanguagePreference } from '@/shared/i18n/language';
 
-const THEME_OPTIONS = (['light', 'dark', 'system'] as ThemePreference[]).map((value) => ({ value, label: THEME_LABEL[value] }));
+const THEMES: ThemePreference[] = ['light', 'dark', 'system'];
+const LANGS: Lang[] = ['uk', 'en'];
 
 function ago(iso: string | null): string {
-  if (!iso) return 'ще не синхронізовано';
+  const s = strings().settings;
+  if (!iso) return s.notSynced;
   const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  return min < 1 ? 'щойно' : min < 60 ? `${min} хв тому` : new Date(iso).toLocaleString('uk-UA');
+  return min < 1 ? s.justNow : min < 60 ? s.minAgo(min) : new Date(iso).toLocaleString(locale());
 }
 
 function confirmSignOut(pending: number, signOut: () => Promise<void>) {
-  const message = pending
-    ? `${pending} змін ще не синхронізовано і буде втрачено. Усі дані буде видалено з телефона.`
-    : 'Дані буде видалено з телефона. На сервері вони лишаться, після входу повернуться.';
+  const s = strings();
+  const message = pending ? s.settings.signOutLosing(pending) : s.settings.signOutSafe;
   if (Platform.OS === 'web') {
-    if (globalThis.confirm?.(`Вийти з акаунта?\n\n${message}`)) signOut();
+    if (globalThis.confirm?.(`${s.settings.signOutTitle}\n\n${message}`)) signOut();
     return;
   }
-  Alert.alert('Вийти з акаунта?', message, [
-    { text: 'Скасувати', style: 'cancel' },
-    { text: 'Вийти', style: 'destructive', onPress: () => signOut() },
+  Alert.alert(s.settings.signOutTitle, message, [
+    { text: s.common.cancel, style: 'cancel' },
+    { text: s.settings.signOut, style: 'destructive', onPress: () => signOut() },
   ]);
 }
 
@@ -40,12 +43,15 @@ export default function Settings() {
   const sync = useSync();
   const draft = useDraft();
   const [theme, chooseTheme] = useThemePreference();
+  const [lang, chooseLang] = useLanguagePreference();
+  const s = useStrings();
+  const ss = s.settings;
   const status = {
-    signed_out: `Не синхронізується: увійдіть в акаунт. Змін чекають: ${sync.pending}`,
-    idle: sync.pending ? `Чекають синхронізації: ${sync.pending}` : `Синхронізовано ${ago(sync.lastSyncAt)}`,
-    syncing: 'Синхронізація…',
-    offline: `Офлайн. Змін чекають: ${sync.pending}`,
-    error: sync.message ?? 'Помилка синхронізації',
+    signed_out: ss.signedOut(sync.pending),
+    idle: sync.pending ? ss.waiting(sync.pending) : ss.synced(ago(sync.lastSyncAt)),
+    syncing: ss.syncing,
+    offline: ss.offline(sync.pending),
+    error: sync.message ?? ss.syncError,
   }[sync.state];
 
   return (
@@ -53,22 +59,25 @@ export default function Settings() {
       <ProfileForm />
       <GoalForm />
 
-      <SectionHeader>Тема</SectionHeader>
-      <Segmented value={theme} options={THEME_OPTIONS} onChange={chooseTheme} />
+      <SectionHeader>{ss.language}</SectionHeader>
+      <Segmented value={lang} options={LANGS.map((value) => ({ value, label: LANG_NAME[value] }))} onChange={chooseLang} />
 
-      <SectionHeader>Акаунт</SectionHeader>
+      <SectionHeader>{ss.theme}</SectionHeader>
+      <Segmented value={theme} options={THEMES.map((value) => ({ value, label: s.theme[value] }))} onChange={chooseTheme} />
+
+      <SectionHeader>{ss.account}</SectionHeader>
       <Card>
         <Text style={{ color: t.text }}>
-          {auth.account ? `Ви увійшли як ${auth.account.username}` : 'Ви не увійшли'}
+          {auth.account ? ss.signedInAs(auth.account.username) : ss.notSignedIn}
         </Text>
         {auth.status === 'expired' ? (
           <>
-            <Label muted>Сесія завершилась. Дані на телефоні збережені.</Label>
-            <Button title="Увійти знову" onPress={() => router.push('/login')} />
+            <Label muted>{ss.sessionEnded}</Label>
+            <Button title={ss.signInAgain} onPress={() => router.push('/login')} />
           </>
         ) : null}
         <Button
-          title="Вийти"
+          title={ss.signOut}
           kind="secondary"
           onPress={() =>
             confirmSignOut(sync.pending, async () => {
@@ -80,7 +89,7 @@ export default function Settings() {
         />
       </Card>
 
-      <SectionHeader>Синхронізація</SectionHeader>
+      <SectionHeader>{ss.sync}</SectionHeader>
       <Card>
         <Text style={{ color: sync.state === 'error' ? t.danger : t.text }}>{status}</Text>
         {sync.lastResult?.errors.slice(0, 3).map((e) => (
@@ -88,14 +97,14 @@ export default function Settings() {
             {e.table}: {e.detail}
           </Label>
         ))}
-        <Button title="Синхронізувати зараз" kind="secondary" onPress={sync.syncNow} disabled={!sync.api || sync.state === 'syncing'} />
-        <Label muted>Сервер: {SERVER_URL || 'не задано'}</Label>
+        <Button title={ss.syncNow} kind="secondary" onPress={sync.syncNow} disabled={!sync.api || sync.state === 'syncing'} />
+        <Label muted>{s.common.server(SERVER_URL || ss.notSet)}</Label>
       </Card>
 
-      <SectionHeader>Про застосунок</SectionHeader>
+      <SectionHeader>{ss.about}</SectionHeader>
       <Card>
-        <Label>Версія {Constants.expoConfig?.version ?? '—'}</Label>
-        <Label muted>Довідник продуктів: Open Food Facts, ліцензія ODbL. Калорії рахує застосунок, не AI.</Label>
+        <Label>{ss.version(Constants.expoConfig?.version ?? '—')}</Label>
+        <Label muted>{ss.credits}</Label>
       </Card>
     </Screen>
   );

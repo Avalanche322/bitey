@@ -12,9 +12,11 @@ import { useData, useDb } from '@/shared/db/hooks';
 import { kcal as kcalText, parseNumber } from '@/shared/ui/format';
 import { Button, Card, Field, SectionHeader } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 export function GoalForm({ onSaved }: { onSaved?: () => void }) {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const today = localDay();
   const allGoals = useData(loadGoals, []);
@@ -49,28 +51,28 @@ export function GoalForm({ onSaved }: { onSaved?: () => void }) {
   const source = !allGoals
     ? null
     : !own
-      ? 'Стандартна ціль 2000 ккал. Розрахуйте свою норму вище.'
+      ? s.goal.defaultGoal
       : plan && plan.kcal !== own.kcal
-        ? `Встановлено вручну. За розрахунком — ${kcalText(plan.kcal)} ккал.`
+        ? s.goal.manual(kcalText(plan.kcal))
         : null;
 
   return (
     <View style={{ gap: 12 }}>
-      <SectionHeader>Ціль на день</SectionHeader>
+      <SectionHeader>{s.goal.title}</SectionHeader>
       <Card>
         {source ? <Text style={{ color: t.muted, fontSize: 13 }}>{source}</Text> : null}
-        <Field label="Калорії, ккал" value={goal.kcal} onChangeText={(kcal) => edit({ kcal })} keyboardType="number-pad" />
+        <Field label={s.fields.kcal} value={goal.kcal} onChangeText={(kcal) => edit({ kcal })} keyboardType="number-pad" />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Field style={{ flex: 1 }} label="Білки, г" value={goal.protein} onChangeText={(protein) => edit({ protein })} keyboardType="number-pad" />
-          <Field style={{ flex: 1 }} label="Жири, г" value={goal.fat} onChangeText={(fat) => edit({ fat })} keyboardType="number-pad" />
-          <Field style={{ flex: 1 }} label="Вугл., г" value={goal.carbs} onChangeText={(carbs) => edit({ carbs })} keyboardType="number-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.protein} value={goal.protein} onChangeText={(protein) => edit({ protein })} keyboardType="number-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.fat} value={goal.fat} onChangeText={(fat) => edit({ fat })} keyboardType="number-pad" />
+          <Field style={{ flex: 1 }} label={s.fields.carbs} value={goal.carbs} onChangeText={(carbs) => edit({ carbs })} keyboardType="number-pad" />
         </View>
         {g.kcal && g.protein !== null && g.fat !== null && g.carbs !== null ? (
           <Text style={{ color: t.muted, fontSize: 13 }}>
-            З макросів виходить {Math.round(g.protein * 4 + g.fat * 9 + g.carbs * 4)} ккал
+            {s.goal.fromMacros(Math.round(g.protein * 4 + g.fat * 9 + g.carbs * 4))}
           </Text>
         ) : null}
-        <Button title={saved ? 'Збережено ✓' : 'Зберегти ціль'} onPress={onSave} disabled={!valid} />
+        <Button title={saved ? s.goal.saved : s.goal.save} onPress={onSave} disabled={!valid} />
       </Card>
     </View>
   );

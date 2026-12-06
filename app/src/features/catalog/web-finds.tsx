@@ -14,13 +14,9 @@ import type { Food } from '@/shared/db/queries';
 import { grams, kcal } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
 import { useTheme } from '@/shared/ui/theme';
+import { strings, useStrings } from '@/shared/i18n';
 
-export const WEB_ERROR: Record<WebSearchError, string> = {
-  too_many: 'Забагато пошуків поспіль — спробуйте за хвилину',
-  search_unavailable: 'Пошук в інтернеті зараз недоступний',
-  model_unavailable: 'Модель на сервері не відповідає — спробуйте пізніше',
-  timeout: 'Сторінки читались задовго — спробуйте ще раз',
-};
+export const webError = (e: WebSearchError): string => strings().web.errors[e];
 
 interface Handoff {
   find: WebFind;
@@ -63,10 +59,10 @@ export function searchBarcodeOnWeb(barcode: string, onSaved?: (food: Food) => vo
 /** «https://www.shop.pl/a/b» → «shop.pl», to name the source. */
 export const siteOf = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#:]/)[0];
 
-const per = (f: WebFind) => (f.per === '100ml' ? '100 мл' : '100 г');
+const per = (f: WebFind) => strings().u.per(f.per === '100ml' ? 'ml' : 'g');
 
 export function webFindSubtitle(f: WebFind) {
-  return `${f.site} · Б ${grams(f.protein_100g)} · Ж ${grams(f.fat_100g)} · В ${grams(f.carbs_100g)}`;
+  return `${f.site} · ${strings().macros(grams(f.protein_100g), grams(f.fat_100g), grams(f.carbs_100g))}`;
 }
 
 type State =
@@ -75,10 +71,10 @@ type State =
   | { kind: 'done'; items: WebFind[]; error: string | null };
 
 async function lookUp(api: Api | null, what: { q: string } | { barcode: string }): Promise<State> {
-  if (!api) return { kind: 'done', items: [], error: 'Немає зв’язку із сервером' };
+  if (!api) return { kind: 'done', items: [], error: strings().menuState.noServer };
   try {
     const resp = await api.webSearch(what);
-    return { kind: 'done', items: resp.items, error: resp.error ? WEB_ERROR[resp.error] : null };
+    return { kind: 'done', items: resp.items, error: resp.error ? webError(resp.error) : null };
   } catch (e) {
     return { kind: 'done', items: [], error: (e as Error).message };
   }
@@ -98,6 +94,7 @@ export function WebResults({
   auto?: boolean;
 }) {
   const t = useTheme();
+  const s = useStrings();
   const { api } = useSync();
   // With `auto` the screen shows the spinner from the start, not the button for a moment.
   const [state, setState] = useState<State>({ kind: auto ? 'loading' : 'idle' });
@@ -124,7 +121,7 @@ export function WebResults({
         onPress={run}
         style={({ pressed }) => [styles.action, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
         <Icon name="globe" glyph="🌐" size={16} color={t.accent} />
-        <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Шукати в інтернеті</Text>
+        <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{s.common.searchWeb}</Text>
       </Pressable>
     );
   }
@@ -132,18 +129,18 @@ export function WebResults({
     return (
       <View style={styles.loading}>
         <ActivityIndicator />
-        <Text style={{ color: t.muted, fontSize: 14, flex: 1 }}>Шукаю в інтернеті й читаю сторінки… до хвилини</Text>
+        <Text style={{ color: t.muted, fontSize: 14, flex: 1 }}>{s.web.searching}</Text>
       </View>
     );
   }
   return (
     <View style={{ gap: 4 }}>
-      <Text style={{ color: t.muted, fontSize: 13 }}>З інтернету — звірте з етикеткою перед збереженням:</Text>
+      <Text style={{ color: t.muted, fontSize: 13 }}>{s.web.fromWeb}</Text>
       {state.items.map((f) => (
         <Pressable
           key={f.url}
           onPress={() => onPick(f)}
-          accessibilityHint="Відкриває форму продукту, заповнену з цієї сторінки"
+          accessibilityHint={s.web.findHint}
           style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={2}>
@@ -153,10 +150,10 @@ export function WebResults({
               {webFindSubtitle(f)}
             </Text>
           </View>
-          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(f.kcal_100g)} ккал/${per(f)}`}</Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(f.kcal_100g)} ${s.u.kcal}/${per(f)}`}</Text>
         </Pressable>
       ))}
-      {!state.items.length ? <Text style={{ color: t.muted }}>{state.error ?? 'В інтернеті нічого не знайдено'}</Text> : null}
+      {!state.items.length ? <Text style={{ color: t.muted }}>{state.error ?? s.web.nothing}</Text> : null}
       {state.items.length > 0 && state.error ?<Text style={{ color: t.warn, fontSize: 13 }}>{state.error}</Text> : null}
     </View>
   );

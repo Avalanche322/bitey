@@ -11,9 +11,11 @@ import { goBack } from '@/shared/lib/nav';
 import { useSync } from '@/features/sync/provider';
 import { Button, Screen } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 export default function CatalogPage() {
   const t = useTheme();
+  const s = useStrings();
   const { code = '' } = useLocalSearchParams<{ code?: string }>();
   const { api } = useSync();
   const db = useDb();
@@ -39,7 +41,7 @@ export default function CatalogPage() {
       {product ? <CatalogDetails product={product} /> : failed ? <Text style={{ color: t.warn }}>{failed}</Text> : <ActivityIndicator />}
       {product && choose ? (
         <Button
-          title="Вибрати цей продукт"
+          title={s.catalog.choose}
           onPress={() => {
             goBack('/');
             choose();

@@ -10,10 +10,8 @@ import type { Db } from '@/shared/db/db';
 import { list } from '@/shared/db/repo';
 import { ApiError, type Api, type CatalogProduct, type CatalogSearchResponse } from './client';
 import { OffBusy, offProduct, offSearch, OffUnavailable, type OffOptions } from './off';
+import { strings } from '@/shared/i18n';
 
-/** Shown with results that came straight from OFF. */
-export const DIRECT_NOTE = 'Сервер недоступний — пошук напряму в Open Food Facts';
-const BOTH_DOWN = 'Немає зв’язку ні із сервером, ні з Open Food Facts';
 
 // OFF asks apps to name themselves; browsers don't let a page set User-Agent.
 const OFF_OPTIONS: OffOptions =
@@ -57,7 +55,7 @@ export async function searchCatalog(
     return { items, source: 'off', off_available: true, direct: true };
   } catch (e) {
     if (e instanceof OffBusy) throw e;
-    if (e instanceof OffUnavailable) throw new Error(BOTH_DOWN);
+    if (e instanceof OffUnavailable) throw new Error(strings().catalog.bothDown);
     throw e;
   }
 }
@@ -81,9 +79,9 @@ export async function catalogByBarcode(
     found = await offProduct(code, options);
   } catch (e) {
     if (e instanceof OffBusy) throw e;
-    if (e instanceof OffUnavailable) throw new Error(BOTH_DOWN);
+    if (e instanceof OffUnavailable) throw new Error(strings().catalog.bothDown);
     throw e;
   }
-  if (!found) throw new ApiError('Продукт не знайдено', 404);
+  if (!found) throw new ApiError(strings().catalog.notFound, 404);
   return (await withAdopted(db, [found]))[0];
 }

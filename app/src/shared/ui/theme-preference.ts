@@ -12,12 +12,6 @@ import { useDb } from '@/shared/db/hooks';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export const THEME_KEY = 'theme';
 
-export const THEME_LABEL: Record<ThemePreference, string> = {
-  system: 'Як у системі',
-  light: 'Світла',
-  dark: 'Темна',
-};
-
 function apply(pref: ThemePreference) {
   // react-native-web has no setColorScheme: the web preview follows the system theme.
   Appearance.setColorScheme?.(pref === 'system' ? 'unspecified' : pref);

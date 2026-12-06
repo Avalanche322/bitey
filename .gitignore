@@ -37,3 +37,6 @@ android/
 
 # Server backups (infra/backups on the server)
 infra/backups/
+
+# Documentation is local for now; only the screenshots in public/ are published
+docs/

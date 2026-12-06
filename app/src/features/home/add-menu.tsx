@@ -10,6 +10,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, useColorScheme, View } f
 
 import { Icon, type IconName } from '@/shared/ui/icon';
 import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 interface Choice {
   icon: IconName;
@@ -35,6 +36,7 @@ export function AddMenu({
   onManual: () => void;
 }) {
   const t = useTheme();
+  const s = useStrings();
   const scheme = useColorScheme();
   const [progress] = useState(() => new Animated.Value(0));
   const [shown, setShown] = useState(open);
@@ -53,8 +55,8 @@ export function AddMenu({
 
   // Closest to the button first: it appears first and sits lowest.
   const choices: Choice[] = [
-    { icon: 'mic', glyph: '🎙', label: 'Надиктувати', run: onVoice },
-    { icon: 'square.and.pencil', glyph: '✎', label: 'Додати вручну', run: onManual },
+    { icon: 'mic', glyph: '🎙', label: s.home.voice, run: onVoice },
+    { icon: 'square.and.pencil', glyph: '✎', label: s.home.manual, run: onManual },
   ];
   const appear = (k: number) => {
     const from = k * 0.25;
@@ -76,7 +78,7 @@ export function AddMenu({
         pointerEvents={open ? 'auto' : 'none'}>
         <BlurView intensity={28} tint={scheme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, styles.dim]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Закрити меню" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={s.common.closeMenu} />
       </Animated.View>
       <View style={[styles.list, { bottom, right }]} pointerEvents={open ? 'box-none' : 'none'} accessibilityRole="menu">
         {[...choices].reverse().map((c) => {

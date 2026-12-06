@@ -7,8 +7,10 @@ import { Stack } from 'expo-router';
 import { Burger } from './burger';
 import { Logo } from '@/shared/ui/logo';
 import { useSyncProblem } from './menu-state';
+import { useStrings } from '@/shared/i18n';
 
 export function HeaderMenu({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const s = useStrings();
   const problem = useSyncProblem();
   return (
     <>
@@ -25,7 +27,7 @@ export function HeaderMenu({ open, onToggle }: { open: boolean; onToggle: () => 
             open={open}
             problem={!!problem}
             onPress={onToggle}
-            label={open ? 'Закрити меню' : problem ? `Меню. ${problem}` : 'Меню'}
+            label={open ? s.common.closeMenu : problem ? s.home.menuProblem(problem) : s.home.menu}
           />
         </Stack.Toolbar.View>
       </Stack.Toolbar>

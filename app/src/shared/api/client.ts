@@ -7,6 +7,7 @@ import { File } from 'expo-file-system';
 import type { TableName } from '@/shared/domain/types';
 
 import type { components } from './schema';
+import { strings } from '@/shared/i18n';
 
 export interface ServerConfig {
   baseUrl: string; // e.g. https://vivobook-server.<tailnet>.ts.net
@@ -91,7 +92,7 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
         },
       });
     } catch (e) {
-      throw new ApiError(`Сервер недоступний: ${(e as Error).message}`, null);
+      throw new ApiError(strings().catalog.serverUnreachable((e as Error).message), null);
     } finally {
       clearTimeout(timer);
     }

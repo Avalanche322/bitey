@@ -1,132 +1,187 @@
 # Bitey
 
-Особистий трекер калорій для iPhone з власним домашнім сервером. Репозиторій `traking-calories`.
+A personal calorie tracker for iPhone that runs on your own home server. Say or type what you ate in plain words («два яйця і сирник», “2 eggs and syrnyky”), check what the app understood, tap **Log**, done. No cloud subscription, no ads, and your food diary never leaves your devices.
 
-- **app/** — мобільний застосунок (Expo, React Native, TypeScript), працює офлайн з локальною SQLite.
-- **server/** — API (FastAPI, Python 3.12) + PostgreSQL на `vivobook-server`, синхронізація та каталог Open Food Facts.
-- **infra/** — Docker Compose, бекапи, деплой.
-- **docs/** — вимоги, архітектура, екрани, рішення (ADR).
+Repository: `traking-calories`. The app speaks English and Ukrainian: pick one in Settings or in the ☰ menu. Phrases are understood best in Ukrainian.
 
-## Команди
+<p>
+  <img src="public/home.png" width="220" alt="Home: calories left, macros, meals">
+  <img src="public/chat-offline.png" width="220" alt="Logging a phrase: the app shows what it understood before saving">
+  <img src="public/add.png" width="220" alt="Search: own foods first, then Open Food Facts">
+</p>
 
-Усе типове — у [`justfile`](justfile) (`brew install just`), `just` без аргументів показує список:
+## What, why, for whom
+
+**What.** An iPhone app (Expo / React Native) with its own local database, plus a small FastAPI server on a home laptop. The server keeps everyone's data in PostgreSQL, syncs the phones, searches the Open Food Facts catalogue and runs two small AI models locally: one to understand food phrases and one to turn speech into text.
+
+**Why.** Popular trackers either want a subscription, show ads, send your diary to someone else's cloud, or make you dig through menus for every apple. Bitey aims for the opposite:
+- logging a meal should take one sentence, typed or spoken;
+- the numbers should be trustworthy, so calories are always computed by the app from grams and per-100 g values, never invented by an AI;
+- the data should belong to you and stay at home;
+- the app should keep working when the server or the network is not there.
+
+**For whom.** One person or a family who:
+- want a fast, private food diary on iPhone;
+- have (or are happy to set up) an always-on machine at home, even an old laptop;
+- eat Ukrainian and Polish food and buy products from Polish, Ukrainian and EU shops (catalogue search is ranked PL → UA → EU);
+- are fine with a self-built app installed through Xcode rather than the App Store.
+
+It is not a public service and not a medical tool: the calorie norm is a guideline with safe limits, not advice.
+
+## Interface
+
+| | | |
+|---|---|---|
+| ![Home](public/home.png) | ![Meals](public/meals.png) | ![Add menu](public/add-menu.png) |
+| **Home.** Week strip, calories left, protein / fat / carbs against the goal, meals of the day. | **Meals.** Each meal expands to its entries; tap one to change grams or pieces. | **«+» menu.** Add by voice or by hand; the screen behind it is blurred. |
+| ![Search](public/add.png) | ![Offline chat](public/chat-offline.png) | ![Foods](public/foods.png) |
+| **Search.** Own foods first, then Open Food Facts, then **Search the web** as a last resort. | **Phrase → entries.** The app shows products, amounts and calories; nothing is saved until **Log**. Here the server is off, so the phone parsed the phrase itself. | **Products and dishes.** One base shared by everyone on the server: products, dishes with a weight per piece. |
+| ![Profile](public/settings.png) | ![Goal and settings](public/norm.png) | ![Light theme](public/home-light.png) |
+| **Profile.** Sex, age, height, weight, activity and aim give a suggested norm. | **Goal and settings.** Calories and macros, language, theme, account, sync state. | **Light theme.** Light, dark or follow the system. |
+
+## Modes
+
+The phone always writes to its own SQLite first, so logging never waits for the network. What changes is how smart the help is.
+
+| | Online (home server reachable) | Offline (no server, internet available) | No network at all |
+|---|---|---|---|
+| Diary, goals, own and shared foods | ✓, synced | ✓, synced later | ✓, synced later |
+| Typed phrase («2 яйця і сирник») | Local LLM on the server (qwen3:4b via Ollama) | Rule-based parser on the phone | Rule-based parser on the phone |
+| Voice (**Dictate**) | Whisper on the server | — (the iOS keyboard's own dictation still works) | — (the iOS keyboard's own dictation still works) |
+| Open Food Facts search and barcode | Through the server, cached and shared | Directly from the phone, same rules and limits | — (own foods only) |
+| **Search the web** (web search) | ✓ (SearXNG on the server) | — | — |
+
+- **Online** means the phone reaches the server over Tailscale. The server is never exposed to the internet.
+- **Offline** kicks in automatically when the server cannot be reached: a network error or timeout, not a server that answered with an error. The phone uses a local phrase parser and asks Open Food Facts itself. The chat says so: “The server is unreachable — parsed the phrase on the phone, without the model”.
+- **No network**: everything you already know (your foods, the shared base, recent entries) works; new products from the catalogue wait until you are back online.
+
+## Why this design
+
+- **Private by construction.** Data lives on your phone and your home server. The AI models run locally, so food phrases and voice recordings do not go to an AI provider. The only outside requests are catalogue lookups to Open Food Facts and, when you ask, a web search through your own SearXNG.
+- **No running costs.** No cloud, no API keys, no subscription. The server is an old laptop with Docker; the models need about 4.5 GB of RAM.
+- **Offline-first.** Every write lands locally first and syncs later (last-write-wins, idempotent push, cursor-based pull), so the app is instant and works on a plane.
+- **Numbers you can trust.** AI only turns words into "which food, how much". Calories and macros are always grams × per-100 g values computed in the app, and you confirm every entry before it is saved.
+- **Fast logging.** One sentence or a voice note instead of searching for each item; a count of pieces uses the weight of one piece.
+- **Good catalogue coverage.** Your own and family foods first, then Open Food Facts (ranked for Poland, Ukraine, EU; Cyrillic queries also tried in Latin), then a web search that reads nutrition tables from shop pages and checks them for plausibility.
+- **Shared family base.** Products and dishes added by one account are available to all accounts on the server, while diaries stay personal.
+- **One behaviour online and offline.** The app and the server share Open Food Facts rules and test examples in `contracts/off/`, and the API types are generated from the server's OpenAPI schema; `just check` fails when either side drifts.
+- **Small and maintainable.** One FastAPI service, one Postgres, daily backups with a restore check, one `just` command for everything CI runs.
+
+## Repository
+
+- **app/** — the mobile app (Expo, React Native, TypeScript); works offline with a local SQLite.
+- **server/** — the API (FastAPI, Python 3.12) and PostgreSQL on the home server: sync, Open Food Facts catalogue, phrase parsing, voice.
+- **contracts/** — what the app and the server share: Open Food Facts rules and examples, the OpenAPI schema.
+- **infra/** — Docker Compose, backups, deploy.
+
+## Commands
+
+Everything common is in the [`justfile`](justfile) (`brew install just`); `just` with no arguments lists it:
 
 ```bash
-just check                    # те саме, що CI: сервер (ruff, pytest, alembic check) і застосунок (tsc, eslint, jest)
+just check                    # what CI runs: server (ruff, pytest, alembic check), app (tsc, eslint, jest), API types
 just server-fmt               # ruff format + autofix
-just deploy                   # деплой на сервер
-just logs                     # логи API (just logs ollama whisper)
-just ai-log <логін>           # що казали моделям і що вони відповіли
-just bench                    # бенчмарк розбору фраз (~10 хв)
+just deploy                   # deploy to the server
+just logs                     # API logs (just logs ollama whisper)
+just ai-log <login>           # what was sent to the models and what they answered
+just bench                    # phrase parsing benchmark (~10 min)
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) запускає `just server-check` і `just app-check` на кожен push у `main` і на pull request.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on every push to `main` and on pull requests.
 
-## Документація
 
-| Документ | Про що |
-|---|---|
-| [docs/requirements.md](docs/requirements.md) | Функціональні та нефункціональні вимоги, обсяг v1 |
-| [docs/architecture.md](docs/architecture.md) | System design: розгортання, компоненти, модель даних, сценарії |
-| [docs/screens.md](docs/screens.md) | Екрани застосунку й користувацькі сценарії |
-| [docs/adr/](docs/adr/) | Архітектурні рішення та їх причини (акаунти — [0007](docs/adr/0007-accounts-and-auth.md), норма калорій — [0009](docs/adr/0009-calorie-norm.md), пошук в інтернеті — [0010](docs/adr/0010-web-search.md), спільна база продуктів — [0011](docs/adr/0011-shared-foods.md), Open Food Facts з телефона без сервера — [0012](docs/adr/0012-off-on-the-phone.md)) |
+## Server
 
-## Сервер
+The stack (`infra/docker-compose.yml`, Compose project `calories`):
+- `db` — Postgres 17;
+- `api` — FastAPI; migrations run at startup;
+- `backup` — daily `pg_dump`, kept for 14 days;
+- `ollama` — qwen3:4b, phrase parsing;
+- `whisper` — Whisper small, voice;
+- `searxng` — metasearch for **Search the web**, no ports exposed.
 
-Стек (`infra/docker-compose.yml`, Compose-проєкт `calories`): `db` (Postgres 17), `api` (FastAPI, міграції застосовуються при старті), `backup` (щоденний `pg_dump`, зберігається 14 днів), `ollama` (qwen3:4b, розбір фраз), `whisper` (Whisper small, голос) і `searxng` (метапошук для «Шукати в інтернеті», без портів назовні). Моделі займають ~4,5 ГБ RAM і завжди тримаються в пам'яті. API слухає тільки `127.0.0.1:8000`, назовні його публікує `tailscale serve`.
+The models take about 4.5 GB of RAM and stay loaded. The API listens only on `127.0.0.1:8000`; `tailscale serve` publishes it to your tailnet.
 
 ```bash
-# деплой з Mac (з кореня репозиторію); при першому запуску на сервері створюється infra/.env з випадковими секретами
-# і завантажуються моделі (~4 ГБ, scripts/models.sh)
+# deploy from the Mac (repo root); the first run on the server creates infra/.env with random secrets
+# and downloads the models (~4 GB, scripts/models.sh)
 ./infra/scripts/deploy.sh
 
-# на сервері, у ~/traking-calories/infra
-docker compose ps                      # стан сервісів
-docker compose logs -f api             # логи API
-docker compose logs -f ollama whisper  # логи моделей
-docker compose exec -T api python - < ../server/tools/bench.py  # бенчмарк розбору фраз (~10 хв)
-docker compose exec api python -m app.cli ai-log <логін>  # що казали моделям і що вони відповіли (30 днів)
-./scripts/restore-check.sh             # пробне відновлення останнього бекапу в тимчасовий контейнер
-./scripts/restore.sh backups/<file>    # відновлення продакшену з бекапу (замінює всі дані!)
-docker compose exec api python -m app.cli list-users              # акаунти
-docker compose exec api python -m app.cli reset-password <логін>  # новий пароль, усі сесії завершуються
+# on the server, in ~/traking-calories/infra
+docker compose ps                      # service status
+docker compose logs -f api             # API logs
+docker compose logs -f ollama whisper  # model logs
+docker compose exec -T api python - < ../server/tools/bench.py  # phrase parsing benchmark (~10 min)
+docker compose exec api python -m app.cli ai-log <login>  # what the models were asked and answered (30 days)
+./scripts/restore-check.sh             # trial restore of the latest backup into a throwaway container
+./scripts/restore.sh backups/<file>    # restore production from a backup (replaces all data!)
+docker compose exec api python -m app.cli list-users              # accounts
+docker compose exec api python -m app.cli reset-password <login>  # new password; all sessions end
 ```
 
-Тести (одноразова БД у Docker, `calories-test-db` на `127.0.0.1:55432`, очищається тестами — `just` піднімає її сам):
+Tests use a disposable database in Docker (`calories-test-db` on `127.0.0.1:55432`, wiped by the tests; `just` starts it for you):
 
 ```bash
-just server-test              # або: just server-test -k catalog
+just server-test              # or: just server-test -k catalog
 ```
 
-## Застосунок
+## App
 
-Розробка йде в **Expo Go**: на iPhone (Mac і iPhone в одній Wi-Fi мережі, на iPhone потрібні Expo Go і Tailscale) або в iOS-симуляторі Xcode (`npx expo start --ios`). Для щоденного користування застосунок встановлюється на iPhone як звичайний (див. нижче).
+Development happens in **Expo Go**, on an iPhone or in the Xcode iOS Simulator (`npx expo start --ios`). For an iPhone, the Mac and the iPhone must be on the same Wi-Fi, with Expo Go and Tailscale installed on the iPhone. For everyday use, the app is installed on the iPhone as a regular app (see below).
 
-Адреса сервера вшивається в збірку: скопіюйте `app/.env.example` у `app/.env` і вкажіть `EXPO_PUBLIC_SERVER_URL`. Секретів у застосунку немає: вхід за логіном і паролем, токен сесії лежить у Keychain ([ADR 0007](docs/adr/0007-accounts-and-auth.md)).
+The server address is built into the app: copy `app/.env.example` to `app/.env` and set `EXPO_PUBLIC_SERVER_URL`. The app holds no secrets: you sign in with a login and password, and the session token is kept in the Keychain.
 
 ```bash
 cd app
-npx expo start        # QR-код → відкрити камерою iPhone → Expo Go
-npm test              # юніт-тести: розрахунки, локальна БД, синхронізація
+npx expo start        # QR code → open with the iPhone camera → Expo Go
+npm test              # unit tests: calculations, local DB, sync, Open Food Facts
 npm run typecheck
 npx expo lint
 ```
 
-Для розробки проти локального сервера: `app/.env.local` з `EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001` (симулятор бачить localhost Mac), а для веб-перегляду ще й `CORS_ORIGINS='["http://localhost:8082"]'` у сервера. Після зміни адреси запускайте `npx expo start --clear`.
+To develop against a local server, create `app/.env.local` with `EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001` (the simulator sees the Mac's localhost). For the web preview, also start the server with `CORS_ORIGINS='["http://localhost:8082"]'`. Run `npx expo start --clear` after changing the address.
 
-Веб-версія (`npx expo start --web`) — тільки для швидкої перевірки екранів на Mac: камери й Keychain там немає, а до сервера браузер не достукається (CORS).
+The web build (`npx expo start --web`) is only for quick screen checks on the Mac: it has no camera and no Keychain.
 
-### Встановлення на iPhone (Xcode, безкоштовний Apple ID)
+### Installing on an iPhone (Xcode, free Apple ID)
 
-Release-збірка містить увесь JS усередині, тож працює без Mac і без Expo Go. Потрібні Xcode і CocoaPods (`brew install cocoapods`). Нативна папка `app/ios/` генерується з `app.json` (`npx expo prebuild`) і не комітиться.
+A Release build bundles all the JS, so it runs without the Mac and without Expo Go. You need Xcode and CocoaPods (`brew install cocoapods`). The native folder `app/ios/` is generated from `app.json` (`npx expo prebuild`) and is not committed.
 
-Один раз:
-1. Xcode → Settings → Accounts → «+» → Apple ID (безкоштовний акаунт дає «Personal Team»).
-2. На iPhone: Налаштування → Конфіденційність і безпека → **Режим розробника** → увімкнути (телефон перезавантажиться).
-3. Підключити iPhone кабелем до Mac і натиснути «Довіряти».
+Once:
+1. Xcode → Settings → Accounts → «+» → Apple ID (a free account gives a "Personal Team").
+2. On the iPhone: Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
+3. Connect the iPhone to the Mac with a cable and tap "Trust".
 
-Збірка й встановлення:
+Build and install:
 
 ```bash
 cd app
-npx expo prebuild --platform ios          # після зміни app.json або нативних пакетів
-npx expo run:ios --configuration Release --device   # вибрати свій iPhone у списку
+npx expo prebuild --platform ios          # after changing app.json or native packages
+npx expo run:ios --configuration Release --device   # pick your iPhone from the list
 ```
 
-Team ID записано в `app.json` (`ios.appleTeamId`), тож Xcode відкривати не треба. Інший Apple ID: один раз вибрати Team в `ios/Bitey.xcworkspace` → Signing & Capabilities і замінити `appleTeamId`.
+The Team ID is set in `app.json` (`ios.appleTeamId`), so you don't need to open Xcode. With a different Apple ID, pick the Team once in `ios/Bitey.xcworkspace` → Signing & Capabilities and replace `appleTeamId`.
 
-Після першого встановлення: на iPhone Налаштування → Загальні → VPN і керування пристроєм → довіряти своєму Apple ID.
+After the first install, on the iPhone: Settings → General → VPN & Device Management → trust your Apple ID.
 
-Якщо щось пішло не так:
-- **Вікно «codesign wants to access key» з'являється знову й знову.** Один раз виконати в Терміналі й ввести пароль сховища ключів:
+If something goes wrong:
+- **"codesign wants to access key" keeps popping up.** Run this once in Terminal and enter the keychain password:
   `security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db`
-- **«You already have a current Development certificate», а підпису немає.** Ключ сертифіката загубився: Xcode → Settings → Accounts → Manage Certificates → правий клік по сірому сертифікату → Revoke, потім «+» → Apple Development.
-- **Встановлення падає з `ApplicationVerificationFailed` («No code signature found»).** У кеші лишились модулі з невдалої збірки: видалити `~/Library/Developer/Xcode/DerivedData/Bitey-*` і зібрати знову.
+- **"You already have a current Development certificate", but nothing gets signed.** The certificate's key is lost. Go to Xcode → Settings → Accounts → Manage Certificates, right-click the greyed-out certificate → Revoke, then «+» → Apple Development.
+- **Install fails with `ApplicationVerificationFailed` ("No code signature found").** Modules from a failed build are still cached. Delete `~/Library/Developer/Xcode/DerivedData/Bitey-*` and build again.
 
-- З безкоштовним Apple ID підпис діє **7 днів**: після цього застосунок перестає відкриватися, і його треба перевстановити тією самою командою. Дані на телефоні при перевстановленні зберігаються, а все записане й так є на сервері.
-- На iPhone має бути увімкнений Tailscale, інакше застосунок працює офлайн і синхронізується пізніше.
-- Без перевстановлень раз на тиждень — Apple Developer Program ($99/рік) і TestFlight через EAS.
+Good to know:
+- **The signature lasts 7 days** with a free Apple ID. After that the app stops opening; reinstall it with the same command. Data on the phone survives a reinstall, and everything logged is on the server anyway.
+- **Turn on Tailscale on the iPhone** to reach the server. Without it the app works offline and syncs later.
+- **To avoid weekly reinstalls,** join the Apple Developer Program ($99/year) and use TestFlight via EAS.
 
-### Бекапи й відновлення
+### Backups and restore
 
-- Сервіс `backup` щодня робить `pg_dump` у `~/traking-calories/infra/backups/` і тримає 14 днів.
-- Перевірка, що бекап відновлюється (продакшн не змінює): `./scripts/restore-check.sh` — відновлює останній дамп у тимчасовий контейнер і порівнює кількість рядків з живою базою.
-- Відновлення продакшену: `./scripts/restore.sh backups/<file>` — замінює всі дані, просить ввести `restore`. API на час відновлення зупиняється.
-- Моделі (Ollama і Whisper, ~4 ГБ) лежать в окремих томах і в бекап не входять: `./scripts/models.sh` завантажує їх заново.
-- Бекапи лежать на тому самому ноутбуці, що й база. Від поломки диска вони не рятують: час від часу копіюйте свіжий дамп на Mac (`scp vivobook-server:traking-calories/infra/backups/<file> .`).
+- **Daily backup.** The `backup` service runs `pg_dump` into `~/traking-calories/infra/backups/` every day and keeps 14 days.
+- **Check a backup restores** without touching production: `./scripts/restore-check.sh`. It restores the latest dump into a throwaway container and compares row counts with the live database.
+- **Restore production:** `./scripts/restore.sh backups/<file>`. It replaces all data, asks you to type `restore`, and stops the API while it runs.
+- **Models are not backed up.** Ollama and Whisper (~4 GB) live in separate volumes; `./scripts/models.sh` downloads them again.
+- **Copy dumps off the laptop.** Backups sit on the same laptop as the database, so a disk failure takes both. Copy a fresh dump to the Mac from time to time (`scp vivobook-server:traking-calories/infra/backups/<file> .`).
 
-## Стан
 
-- [x] Фаза 0: документація, ADR, інструменти
-- [x] Фаза 1: ядро сервера — схема БД, CRUD API, токен, Docker, бекапи
-- [x] Фаза 2: каталог Open Food Facts — пошук (PL → UA → ЄС), штрихкод, кеш, adopt
-- [x] Фаза 3: синхронізація — `/sync/push` (LWW, ідемпотентний) і `/sync/pull` (курсор `server_seq`)
-- [x] Фаза 4: мобільний застосунок — екрани, офлайн-БД, синхронізація, сканер (перевірено у веб-перегляді та iOS-симуляторі; камера — тільки на справжньому iPhone)
-- [x] Фаза 4б: акаунти (логін і пароль, кілька користувачів), автоматичне підключення до сервера (задеплоєно, міграція `0004` у продакшні)
-- [x] Фаза 4в: UI/UX — один головний екран без вкладок (хедер з лого й анімованим меню ☰ — тема, мої продукти, налаштування; тиждень, калорії й Б/Ж/В, прийоми їжі, поле вводу зі сканером унизу); чат додавання фразою з підтвердженням «Записати»; рожевий акцент, градієнти; світла, темна й системна тема; без профілю й онбордингу; зона дотику 44 pt; пароль від 4 символів. Голос перенесено у Фазу 6, місячний календар не потрібен
-- [ ] Фаза 5: збірка на iPhone (Xcode, dev build) і тиждень реального використання
-- [x] Фаза 6: розбір фраз локальною LLM (Ollama, qwen3:4b, `/parse`) і голос (Whisper small, `/transcribe`) на сервері; мікрофон «тап → Готово/Скасувати» (до 30 с), текст з голосу спершу потрапляє в поле для перевірки; без сервера — локальний парсер, а Open Food Facts телефон питає напряму за спільними правилами `contracts/off/` ([ADR 0012](docs/adr/0012-off-on-the-phone.md), [ADR 0008](docs/adr/0008-local-llm-and-whisper.md))
-- [x] Персональна норма: профіль і мета в Налаштуваннях, розрахунок ккал і Б/Ж/В з безпечними межами ([ADR 0009](docs/adr/0009-calorie-norm.md)); на сервері потрібна міграція `0005`
-- [x] «Шукати в інтернеті»: коли Open Food Facts не знає продукту — SearXNG, читання сторінок (JSON-LD або локальна LLM), перевірка правдоподібності, форма продукту для звірки з етикеткою ([ADR 0010](docs/adr/0010-web-search.md)); на сервері потрібна міграція `0009` (перед деплоєм — бекап)
-- [x] Страви без інгредієнтів: назва, ккал і Б/Ж/В на 100 г, вага однієї штуки; «Додати» в прийомі їжі — продукт чи страва, у грамах або штуках; на сервері потрібна міграція `0010`
-- [x] Спільна база продуктів і страв для всіх користувачів ([ADR 0011](docs/adr/0011-shared-foods.md)); без «улюблених» і без інгредієнтів страв (`recipe_items`); на сервері потрібні міграції `0011` і `0012` (перед деплоєм — бекап; спершу оновити застосунок на телефоні)
+Food data: [Open Food Facts](https://world.openfoodfacts.org), ODbL.

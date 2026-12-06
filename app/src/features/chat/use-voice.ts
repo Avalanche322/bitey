@@ -12,6 +12,7 @@ import {
 } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
+import { strings } from '@/shared/i18n';
 
 // Whisper resamples everything to 16 kHz mono, so recording more only makes uploads bigger.
 const SPEECH: RecordingOptions = {
@@ -77,9 +78,10 @@ export function useVoice(onRecorded: (uri: string) => void) {
     const permission = await requestRecordingPermissionsAsync();
     if (!permission.granted) {
       setPhase('idle');
-      Alert.alert('Немає доступу до мікрофона', 'Дозвольте мікрофон у Параметрах, щоб диктувати їжу.', [
-        { text: 'Скасувати', style: 'cancel' },
-        { text: 'Параметри', onPress: () => void Linking.openSettings() },
+      const s = strings();
+      Alert.alert(s.voice.noMic, s.voice.allowMic, [
+        { text: s.common.cancel, style: 'cancel' },
+        { text: s.voice.settings, onPress: () => void Linking.openSettings() },
       ]);
       return;
     }

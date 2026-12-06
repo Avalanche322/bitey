@@ -11,22 +11,38 @@ import { Logo } from '@/shared/ui/logo';
 import { useData } from '@/shared/db/hooks';
 import { Button, Card, Field, Label, Screen, Segmented, Title } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { strings, useStrings } from '@/shared/i18n';
+import { ApiError } from '@/shared/api/client';
 
 const USERNAME = /^[a-z0-9._-]{3,32}$/;
 const MIN_PASSWORD = 4; // same as the server (ADR 0007)
+
+/** The server's own words for the known cases, in the app's language. */
+function authError(e: unknown): string {
+  const s = strings().login;
+  if (e instanceof ApiError) {
+    if (e.status === 401) return s.wrongCredentials;
+    if (e.status === 409) return s.taken;
+    if (e.status === 403) return s.closed;
+    if (e.status === 429) return s.tooMany;
+  }
+  return (e as Error).message;
+}
 
 function confirm(title: string, message: string): Promise<boolean> {
   if (Platform.OS === 'web') return Promise.resolve(globalThis.confirm?.(`${title}\n\n${message}`) ?? false);
   return new Promise((resolve) =>
     Alert.alert(title, message, [
-      { text: 'Скасувати', style: 'cancel', onPress: () => resolve(false) },
-      { text: 'Продовжити', style: 'destructive', onPress: () => resolve(true) },
+      { text: strings().common.cancel, style: 'cancel', onPress: () => resolve(false) },
+      { text: strings().login.continue, style: 'destructive', onPress: () => resolve(true) },
     ]),
   );
 }
 
 export default function Login() {
   const t = useTheme();
+  const s = useStrings();
+  const sl = s.login;
   const auth = useAuth();
   const pending = useData(countDirty, []) ?? 0;
   const [mode, setMode] = useState<SignInMode>('login');
@@ -38,18 +54,17 @@ export default function Login() {
   const name = username.trim().toLowerCase();
   const problem =
     mode === 'register' && name && !USERNAME.test(name)
-      ? 'Логін: 3–32 символи, латинські літери, цифри, крапка, дефіс, підкреслення'
+      ? sl.usernameRule
       : mode === 'register' && password && password.length < MIN_PASSWORD
-        ? `Пароль: щонайменше ${MIN_PASSWORD} символи`
+        ? sl.passwordRule(MIN_PASSWORD)
         : null;
 
   const submit = async () => {
     // The phone keeps one user's data: another account starts from an empty phone.
     if (isOtherUser(auth.account?.username, name)) {
       const ok = await confirm(
-        'Інший акаунт',
-        `Дані «${auth.account!.username}» буде видалено з телефона` +
-          (pending ? `, разом з ${pending} незасинхронізованими змінами.` : '. На сервері вони лишаться.'),
+        sl.otherAccount,
+        sl.otherAccountBody(auth.account!.username, pending),
       );
       if (!ok) return;
     }
@@ -59,7 +74,7 @@ export default function Login() {
       await auth.signIn(mode, name, password);
       router.replace('/');
     } catch (e) {
-      setError((e as Error).message);
+      setError(authError(e));
     } finally {
       setBusy(false);
     }
@@ -70,11 +85,11 @@ export default function Login() {
       <View style={{ alignItems: 'center', paddingTop: 8 }}>
         <Logo size={96} />
       </View>
-      <Title>{auth.status === 'expired' ? 'Увійдіть знову' : 'Bitey'}</Title>
+      <Title>{auth.status === 'expired' ? sl.signInAgain : 'Bitey'}</Title>
       {auth.status === 'expired' ? (
-        <Label>Сесія завершилась. Записи на телефоні збережені й синхронізуються після входу.</Label>
+        <Label>{sl.expired}</Label>
       ) : (
-        <Label>Увійдіть або створіть акаунт. Потрібен зв&apos;язок із сервером, далі застосунок працює й офлайн.</Label>
+        <Label>{sl.intro}</Label>
       )}
       <Card>
         <Segmented
@@ -84,12 +99,12 @@ export default function Login() {
             setError(null);
           }}
           options={[
-            { value: 'login', label: 'Вхід' },
-            { value: 'register', label: 'Реєстрація' },
+            { value: 'login', label: sl.login },
+            { value: 'register', label: sl.register },
           ]}
         />
         <Field
-          label="Логін"
+          label={sl.username}
           value={username}
           onChangeText={setUsername}
           autoCapitalize="none"
@@ -98,7 +113,7 @@ export default function Login() {
           textContentType="username"
         />
         <Field
-          label="Пароль"
+          label={sl.password}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -110,14 +125,14 @@ export default function Login() {
         />
         {problem ? <Label muted>{problem}</Label> : null}
         <Button
-          title={busy ? 'Зачекайте…' : mode === 'login' ? 'Увійти' : 'Створити акаунт'}
+          title={busy ? sl.wait : mode === 'login' ? sl.signIn : sl.create}
           onPress={submit}
           disabled={busy || !name || !password || !!problem}
         />
         {error ? <Text style={{ color: t.danger }}>{error}</Text> : null}
       </Card>
-      {auth.status === 'expired' ? <Button title="Пізніше" kind="plain" onPress={() => router.back()} /> : null}
-      <Label muted>Сервер: {SERVER_URL || 'не задано (EXPO_PUBLIC_SERVER_URL у app/.env)'}</Label>
+      {auth.status === 'expired' ? <Button title={sl.later} kind="plain" onPress={() => router.back()} /> : null}
+      <Label muted>{s.common.server(SERVER_URL || sl.serverNotSet)}</Label>
     </Screen>
   );
 }

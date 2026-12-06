@@ -14,6 +14,7 @@ import { useDraft } from '@/shared/lib/draft';
 import { useDb } from '@/shared/db/hooks';
 import { useSync } from '@/features/sync/provider';
 import { Button } from '@/shared/ui/kit';
+import { strings } from '@/shared/i18n';
 
 export default function Scanner() {
   const db = useDb();
@@ -53,15 +54,16 @@ export default function Scanner() {
       router.replace({ pathname: '/product', params: { code, add: '1' } });
     } catch (e) {
       const notFound = e instanceof ApiError && e.status === 404;
+      const s = strings();
       Alert.alert(
-        notFound ? 'Продукт не знайдено' : 'Не вдалося знайти продукт',
-        notFound ? `Штрихкоду ${code} немає в Open Food Facts. Можна пошукати сторінки з ним в інтернеті.` : (e as Error).message,
+        notFound ? s.scanner.notFound : s.scanner.failed,
+        notFound ? s.scanner.notInOff(code) : (e as Error).message,
         [
           ...(notFound && api
-            ? [{ text: 'Шукати в інтернеті', onPress: () => searchBarcodeOnWeb(code, target ? (food) => target({ food }) : undefined) }]
+            ? [{ text: s.common.searchWeb, onPress: () => searchBarcodeOnWeb(code, target ? (food) => target({ food }) : undefined) }]
             : []),
-          { text: 'Створити вручну', onPress: () => router.replace({ pathname: '/product', params: { barcode: code, add: '1' } }) },
-          { text: 'Сканувати ще', style: 'cancel', onPress: () => ((handled.current = false), setBusy(false)) },
+          { text: s.common.createManually, onPress: () => router.replace({ pathname: '/product', params: { barcode: code, add: '1' } }) },
+          { text: s.scanner.again, style: 'cancel', onPress: () => ((handled.current = false), setBusy(false)) },
         ],
       );
     }
@@ -71,9 +73,9 @@ export default function Scanner() {
   if (!permission.granted) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.hint}>Потрібен доступ до камери, щоб читати штрихкоди.</Text>
-        <Button title="Дозволити камеру" onPress={requestPermission} />
-        <Button title="Закрити" kind="plain" onPress={() => router.back()} />
+        <Text style={styles.hint}>{strings().scanner.cameraNeeded}</Text>
+        <Button title={strings().scanner.allowCamera} onPress={requestPermission} />
+        <Button title={strings().common.close} kind="plain" onPress={() => router.back()} />
       </SafeAreaView>
     );
   }
@@ -87,10 +89,10 @@ export default function Scanner() {
         onBarcodeScanned={busy ? undefined : onScanned}
       />
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
-        <Text style={styles.hint}>Наведіть на штрихкод</Text>
+        <Text style={styles.hint}>{strings().scanner.pointAt}</Text>
         <View style={styles.frame} />
         {busy ? <ActivityIndicator color="#fff" size="large" /> : <View style={{ height: 36 }} />}
-        <Button title="Закрити" kind="secondary" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginHorizontal: 32 }} />
+        <Button title={strings().common.close} kind="secondary" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginHorizontal: 32 }} />
       </SafeAreaView>
     </View>
   );

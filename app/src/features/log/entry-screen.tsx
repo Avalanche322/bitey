@@ -10,9 +10,10 @@ import { getById, save, softDelete } from '@/shared/db/repo';
 import { AmountInput } from '@/features/foods/amount-input';
 import { useData, useDb } from '@/shared/db/hooks';
 import { goBack } from '@/shared/lib/nav';
-import { grams, kcal, MEAL_LABEL } from '@/shared/ui/format';
+import { grams, kcal, mealLabel } from '@/shared/ui/format';
 import { Button, Screen, Segmented } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 export default function EntryEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,6 +23,7 @@ export default function EntryEdit() {
 
 function EntryForm({ entry }: { entry: LogEntry }) {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const [g, setG] = useState<number | null>(entry.grams);
   const [meal, setMeal] = useState<Meal>(entry.meal);
@@ -42,12 +44,12 @@ function EntryForm({ entry }: { entry: LogEntry }) {
   return (
     <Screen edges={[]}>
       <Text style={{ color: t.text, fontSize: 20, fontWeight: '600' }}>{entry.name_snapshot}</Text>
-      <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} onChange={setMeal} />
+      <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: mealLabel(m) }))} onChange={setMeal} />
       <AmountInput food={target} start={entry.grams} onGrams={setG} autoFocus onSubmit={onSave} />
-      <Text style={{ color: t.muted }}>{n ? `${kcal(n.kcal)} ккал · Б ${grams(n.protein)} · Ж ${grams(n.fat)} · В ${grams(n.carbs)}` : 'Вкажіть кількість'}</Text>
-      <Button title="Зберегти" onPress={onSave} disabled={!n} />
+      <Text style={{ color: t.muted }}>{n ? `${kcal(n.kcal)} ${s.u.kcal} · ${s.macros(grams(n.protein), grams(n.fat), grams(n.carbs))}` : s.common.enterAmount}</Text>
+      <Button title={s.common.save} onPress={onSave} disabled={!n} />
       <Button
-        title="Видалити запис"
+        title={s.entry.deleteEntry}
         kind="danger"
         onPress={async () => {
           await softDelete(db, 'log_entries', [entry.id]);

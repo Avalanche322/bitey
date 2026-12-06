@@ -11,6 +11,7 @@ import { useDb } from '@/shared/db/hooks';
 import { loadAccount } from './account';
 import { dropToken, endSession, firstSync, startSession, type SignInMode } from './session';
 import { deviceTokenStore, SERVER_URL } from './storage';
+import { strings } from '@/shared/i18n';
 
 export type AuthStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired';
 
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (mode: SignInMode, username: string, password: string) => {
-      if (!SERVER_URL) throw new Error('Адреса сервера не задана: EXPO_PUBLIC_SERVER_URL у app/.env');
+      if (!SERVER_URL) throw new Error(strings().login.noServerUrl);
       const open = createApi({ baseUrl: SERVER_URL, token: null });
       const device = Constants.deviceName ?? undefined; // shown in the server's session list
       const resp = await (mode === 'login' ? open.login : open.register)(username, password, device);

@@ -15,10 +15,11 @@ import { copyMeal } from '@/shared/db/queries';
 import { softDelete } from '@/shared/db/repo';
 import { useDb } from '@/shared/db/hooks';
 import { choose } from '@/shared/ui/choose';
-import { grams, kcal, MEAL_LABEL } from '@/shared/ui/format';
+import { grams, kcal, mealLabel } from '@/shared/ui/format';
 import { Icon, type IconName } from '@/shared/ui/icon';
 import { Card, Separator } from '@/shared/ui/kit';
 import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 const MEAL_ICON: Record<Meal, { name: IconName; glyph: string }> = {
   breakfast: { name: 'sunrise', glyph: '◒' },
@@ -29,22 +30,23 @@ const MEAL_ICON: Record<Meal, { name: IconName; glyph: string }> = {
 
 function EntryRow({ entry, onRemove }: { entry: LogEntry; onRemove: () => void }) {
   const t = useTheme();
+  const s = useStrings();
   return (
     <View style={styles.entry}>
       <Pressable
         onPress={() => router.push({ pathname: '/entry/[id]', params: { id: entry.id } })}
         accessibilityRole="button"
-        accessibilityHint="Змінити кількість"
+        accessibilityHint={s.meal.changeAmount}
         style={({ pressed }) => [styles.entryText, { opacity: pressed ? 0.6 : 1 }]}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={1}>
             {entry.name_snapshot}
           </Text>
-          <Text style={{ color: t.muted, fontSize: 13 }}>{grams(entry.grams)} г</Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${grams(entry.grams)} ${s.u.g}`}</Text>
         </View>
         <Text style={{ color: t.text, fontSize: 16, fontVariant: ['tabular-nums'] }}>{kcal(entry.kcal)}</Text>
       </Pressable>
-      <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={`Прибрати: ${entry.name_snapshot}`} style={styles.icon}>
+      <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={s.meal.remove(entry.name_snapshot)} style={styles.icon}>
         <Icon name="trash" glyph="✕" color={t.muted} size={18} />
       </Pressable>
     </View>
@@ -53,6 +55,7 @@ function EntryRow({ entry, onRemove }: { entry: LogEntry; onRemove: () => void }
 
 export function MealList({ day, entries, onAdd }: { day: string; entries: LogEntry[]; onAdd: (meal: Meal) => void }) {
   const t = useTheme();
+  const s = useStrings();
   const db = useDb();
   const [open, setOpen] = useState<Meal | null>(null);
 
@@ -62,14 +65,14 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
   };
 
   const mealActions = (meal: Meal) =>
-    choose(MEAL_LABEL[meal], [
+    choose(mealLabel(meal), [
       {
-        label: 'Повторити з учора',
+        label: s.meal.repeatYesterday,
         run: async () => {
-          if ((await copyMeal(db, addDays(day, -1), meal, day)) === 0) Alert.alert('Учора цей прийом їжі порожній');
+          if ((await copyMeal(db, addDays(day, -1), meal, day)) === 0) Alert.alert(s.meal.yesterdayEmpty);
         },
       },
-      { label: 'Копіювати на завтра', run: () => void copyMeal(db, day, meal, addDays(day, 1)) },
+      { label: s.meal.copyTomorrow, run: () => void copyMeal(db, day, meal, addDays(day, 1)) },
     ]);
 
   const remove = (e: LogEntry) => {
@@ -90,16 +93,16 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
               onLongPress={() => mealActions(meal)}
               accessibilityRole="button"
               accessibilityState={{ expanded }}
-              accessibilityLabel={`${MEAL_LABEL[meal]}, ${kcal(sum)} ккал`}
-              accessibilityHint="Показати продукти; довгий дотик — повторити або копіювати"
+              accessibilityLabel={`${mealLabel(meal)}, ${kcal(sum)} ${s.u.kcal}`}
+              accessibilityHint={s.meal.hint}
               style={styles.header}>
               {/* One tone for all meals: the text colour on a neutral chip with a hairline edge. */}
               <View style={[styles.mealIcon, { backgroundColor: t.track, borderColor: t.border }]}>
                 <Icon name={MEAL_ICON[meal].name} glyph={MEAL_ICON[meal].glyph} color={t.text} size={17} />
               </View>
-              <Text style={{ flex: 1, color: t.text, fontSize: 16, fontWeight: '600' }}>{MEAL_LABEL[meal]}</Text>
+              <Text style={{ flex: 1, color: t.text, fontSize: 16, fontWeight: '600' }}>{mealLabel(meal)}</Text>
               <Text style={{ color: list.length ? t.text : t.muted, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
-                {kcal(sum)} ккал
+                {`${kcal(sum)} ${s.u.kcal}`}
               </Text>
               <Icon name={expanded ? 'chevron.up' : 'chevron.down'} glyph={expanded ? '˄' : '˅'} color={t.muted} size={13} />
             </Pressable>
@@ -117,18 +120,18 @@ export function MealList({ day, entries, onAdd }: { day: string; entries: LogEnt
                   <Pressable
                     onPress={() => router.push({ pathname: '/add', params: { meal, day } })}
                     accessibilityRole="button"
-                    accessibilityLabel={`Додати продукт чи страву: ${MEAL_LABEL[meal]}`}
+                    accessibilityLabel={s.meal.addA11y(mealLabel(meal))}
                     style={({ pressed }) => [styles.addButton, { opacity: pressed ? 0.6 : 1 }]}>
                     <Icon name="plus.circle" glyph="⊕" color={t.text} size={20} />
-                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Додати</Text>
+                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>{s.meal.add}</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => onAdd(meal)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Описати текстом або голосом: ${MEAL_LABEL[meal]}`}
+                    accessibilityLabel={s.meal.describeA11y(mealLabel(meal))}
                     style={({ pressed }) => [styles.addButton, { opacity: pressed ? 0.6 : 1 }]}>
                     <Icon name="mic" glyph="🎙" color={t.text} size={18} />
-                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>Описати</Text>
+                    <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }}>{s.meal.describe}</Text>
                   </Pressable>
                 </View>
               </View>

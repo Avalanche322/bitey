@@ -10,11 +10,13 @@ import { kcal } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
 import { Card, Field, Row, Screen, Segmented, Separator } from '@/shared/ui/kit';
 import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { useStrings } from '@/shared/i18n';
 
 type Kind = Food['kind'];
 
 export default function Mine() {
   const t = useTheme();
+  const s = useStrings();
   const [kind, setKind] = useState<Kind>('product');
   const [query, setQuery] = useState('');
 
@@ -42,7 +44,7 @@ export default function Mine() {
             <Pressable
               onPress={() => open()}
               accessibilityRole="button"
-              accessibilityLabel={kind === 'product' ? 'Створити продукт' : 'Створити страву'}
+              accessibilityLabel={kind === 'product' ? s.foods.createProduct : s.foods.createDish}
               style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="plus" glyph="+" color={t.accent} size={22} />
             </Pressable>
@@ -52,24 +54,24 @@ export default function Mine() {
       <Segmented
         value={kind}
         options={[
-          { value: 'product', label: 'Продукти' },
-          { value: 'recipe', label: 'Страви' },
+          { value: 'product', label: s.foods.products },
+          { value: 'recipe', label: s.foods.dishes },
         ]}
         onChange={setKind}
       />
-      <Field placeholder="Пошук" value={query} onChangeText={setQuery} clearButtonMode="while-editing" autoCorrect={false} />
+      <Field placeholder={s.common.search} value={query} onChangeText={setQuery} clearButtonMode="while-editing" autoCorrect={false} />
       <Card style={{ gap: 0 }}>
         {foods.length === 0 ? (
           <Text style={{ color: t.muted }}>
             {kind === 'product'
-              ? 'Додай 5–10 продуктів, які їси найчастіше: через сканер, пошук в Open Food Facts або вручну.'
-              : 'Страва — це кілька продуктів і вага готового. Наприклад, борщ на всю каструлю.'}
+              ? s.foods.emptyProducts
+              : s.foods.emptyDishes}
           </Text>
         ) : (
           foods.map((f, i) => (
             <View key={f.id}>
               {i > 0 ? <Separator /> : null}
-              <Row title={f.name} subtitle={`${kcal(f.per100.kcal_100g)} ккал / 100 г`} onPress={() => open(f)} />
+              <Row title={f.name} subtitle={s.add.per100(kcal(f.per100.kcal_100g), 'g')} onPress={() => open(f)} />
             </View>
           ))
         )}

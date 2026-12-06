@@ -25,11 +25,12 @@ import { forGrams } from '@/shared/domain/calc';
 import { openCatalog, scanInto } from '@/features/catalog/catalog-view';
 import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { choose } from '@/shared/ui/choose';
-import { grams, kcal, MEAL_LABEL, parseNumber } from '@/shared/ui/format';
+import { grams, kcal, mealLabel, parseNumber } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
 import { TOUCH, useTheme } from '@/shared/ui/theme';
 
 import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
+import { useStrings } from '@/shared/i18n';
 
 function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode }) {
   const t = useTheme();
@@ -49,24 +50,25 @@ function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode 
 
 function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatItem }) {
   const t = useTheme();
+  const s = useStrings();
   if (!i.food) {
     return (
       <View style={styles.row}>
         <Text style={{ flex: 1, color: t.danger, fontSize: 16 }}>{i.item.words}</Text>
-        <Text style={{ color: t.muted, fontSize: 13 }}>не знайдено</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>{s.chat.notFound}</Text>
       </View>
     );
   }
   const n = forGrams(i.food.per100, i.grams);
-  const amount = i.portion && i.item.qty !== null ? `${grams(i.item.qty)} × ${i.portion} · ` : '';
+  const amount = i.portion && i.item.qty !== null ? `${grams(i.item.qty)} × ${i.portion === 'шт' ? s.amount.piece : i.portion} · ` : '';
   const edit = () => {
     if (reply.saved) return;
     choose(i.food!.name, [
       {
-        label: 'Змінити грами',
+        label: s.chat.changeGrams,
         run: () =>
           Alert.prompt(
-            'Скільки грамів?',
+            s.chat.howManyGrams,
             i.food!.name,
             (text) => {
               const g = parseNumber(text ?? '');
@@ -77,14 +79,14 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
             'decimal-pad',
           ),
       },
-      ...(i.offer ? [{ label: 'Подивитися продукт', run: () => openCatalog(i.offer!) }] : []),
+      ...(i.offer ? [{ label: s.chat.viewProduct, run: () => openCatalog(i.offer!) }] : []),
       // Mine, then Open Food Facts, and «Шукати в інтернеті» only when asked.
       {
-        label: 'Інші варіанти',
+        label: s.chat.otherOptions,
         run: () => (i.offer ? chat.showOptions(reply.id, i.key) : void chat.search(reply.id, i.key, i.item.words, false)),
       },
-      ...i.alternatives.map((food) => ({ label: `Замінити на «${food.name}»`, run: () => chat.pick(reply.id, i.key, food, i.item) })),
-      { label: 'Прибрати', destructive: true, run: () => chat.remove(reply.id, i.key) },
+      ...i.alternatives.map((food) => ({ label: s.chat.replaceWith(food.name), run: () => chat.pick(reply.id, i.key, food, i.item) })),
+      { label: s.common.remove, destructive: true, run: () => chat.remove(reply.id, i.key) },
     ]);
   };
   return (
@@ -95,11 +97,11 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
         </Text>
         {i.offer ? (
           <Text style={{ color: t.warn, fontSize: 13 }} numberOfLines={1}>
-            {`з Open Food Facts, перевірте${i.offer.brand ? ` · ${i.offer.brand}` : ''}`}
+            {s.chat.fromOff(i.offer.brand)}
           </Text>
         ) : null}
         <Text style={{ color: i.guessed ? t.warn : t.muted, fontSize: 13 }}>
-          {`${amount}${grams(i.grams)} г${i.guessed ? ' (приблизно)' : ''}`}
+          {`${amount}${grams(i.grams)} ${s.u.g}${i.guessed ? s.chat.approx : ''}`}
         </Text>
       </View>
       <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{kcal(n.kcal)}</Text>
@@ -109,11 +111,12 @@ function ItemRow({ chat, reply, i }: { chat: Chat; reply: ItemsMessage; i: ChatI
 
 function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
   const t = useTheme();
+  const s = useStrings();
   const total = itemsTotal(reply.items);
   const ready = reply.items.some((i) => i.food);
   return (
     <Bubble>
-      <Text style={[styles.cardTitle, { color: t.muted }]}>{`${MEAL_LABEL[reply.meal]} · ${kcal(total.kcal)} ккал`}</Text>
+      <Text style={[styles.cardTitle, { color: t.muted }]}>{`${mealLabel(reply.meal)} · ${kcal(total.kcal)} ${s.u.kcal}`}</Text>
       {reply.items.map((i, k) => (
         <View key={i.key}>
           {k > 0 ? <View style={[styles.sep, { backgroundColor: t.border }]} /> : null}
@@ -121,16 +124,16 @@ function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
         </View>
       ))}
       <Text style={{ color: t.muted, fontSize: 13 }}>
-        <Text style={{ color: t.proteinText }}>{`Б ${grams(total.protein)}`}</Text>
+        <Text style={{ color: t.proteinText }}>{`${s.m.p} ${grams(total.protein)}`}</Text>
         {'  '}
-        <Text style={{ color: t.fatText }}>{`Ж ${grams(total.fat)}`}</Text>
+        <Text style={{ color: t.fatText }}>{`${s.m.f} ${grams(total.fat)}`}</Text>
         {'  '}
-        <Text style={{ color: t.carbsText }}>{`В ${grams(total.carbs)}`}</Text>
+        <Text style={{ color: t.carbsText }}>{`${s.m.c} ${grams(total.carbs)}`}</Text>
       </Text>
       {reply.saved ? (
         <View style={styles.savedRow}>
           <Icon name="checkmark.circle" glyph="✓" color={t.ok} size={18} />
-          <Text style={{ color: t.ok, fontWeight: '600' }}>Записано</Text>
+          <Text style={{ color: t.ok, fontWeight: '600' }}>{s.chat.logged}</Text>
         </View>
       ) : (
         <Pressable
@@ -139,7 +142,7 @@ function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
           accessibilityRole="button"
           style={({ pressed }) => ({ opacity: !ready ? 0.4 : pressed ? 0.75 : 1 })}>
           <LinearGradient colors={[t.accent, t.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.confirm}>
-            <Text style={{ color: t.accentText, fontSize: 16, fontWeight: '700' }}>Записати</Text>
+            <Text style={{ color: t.accentText, fontSize: 16, fontWeight: '700' }}>{s.common.log}</Text>
           </LinearGradient>
         </Pressable>
       )}
@@ -149,6 +152,7 @@ function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
 
 function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: ItemsMessage | undefined }) {
   const t = useTheme();
+  const s = useStrings();
   const item = reply?.items.find((i) => i.key === m.itemKey);
   if (m.done || !item || reply?.saved) return null;
   return (
@@ -163,7 +167,7 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
           <Text style={{ flex: 1, color: t.text, fontSize: 16 }} numberOfLines={2}>
             {food.name}
           </Text>
-          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(food.per100.kcal_100g)} ккал/100 г`}</Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(food.per100.kcal_100g)} ${s.u.kcal}/${s.u.per('g')}`}</Text>
         </Pressable>
       ))}
       {m.catalog.slice(0, 8).map((p) => (
@@ -178,10 +182,10 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
             </Text>
             {p.brand ? <Text style={{ color: t.muted, fontSize: 13 }}>{p.brand}</Text> : null}
           </View>
-          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(p.kcal_100g)} ккал/100 ${p.nutrition_per === '100ml' ? 'мл' : 'г'}`}</Text>
+          <Text style={{ color: t.muted, fontSize: 13 }}>{`${kcal(p.kcal_100g)} ${s.u.kcal}/${s.u.per(p.nutrition_per === '100ml' ? 'ml' : 'g')}`}</Text>
         </Pressable>
       ))}
-      {!m.loading && !m.mine.length && !m.catalog.length ? <Text style={{ color: t.muted }}>Нічого не знайдено</Text> : null}
+      {!m.loading && !m.mine.length && !m.catalog.length ? <Text style={{ color: t.muted }}>{s.common.nothingFound}</Text> : null}
       {m.error ? <Text style={{ color: t.warn, fontSize: 13 }}>{m.error}</Text> : null}
       {/* Not in Open Food Facts: the web, checked in the product form before it is used. */}
       {!m.loading ? (
@@ -195,8 +199,8 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
         <Pressable
           onPress={() =>
             Alert.prompt(
-              'Що шукати?',
-              'Інша назва або бренд, напр. «parówki krakus»',
+              s.chat.whatToSearch,
+              s.chat.searchHint,
               (text) => {
                 const q = (text ?? '').trim();
                 if (q) void chat.search(m.replyId, m.itemKey, q, false);
@@ -207,7 +211,7 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
           }
           style={({ pressed }) => [styles.action, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
           <Icon name="magnifyingglass" glyph="⌕" size={16} color={t.accent} />
-          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Шукати інакше</Text>
+          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{s.chat.searchOther}</Text>
         </Pressable>
         <Pressable
           onPress={() =>
@@ -219,13 +223,13 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
           }
           style={({ pressed }) => [styles.action, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
           <Icon name="barcode.viewfinder" glyph="▥" size={16} color={t.accent} />
-          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Сканувати</Text>
+          <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{s.chat.scan}</Text>
         </Pressable>
       </View>
       <Pressable
         onPress={() => router.push({ pathname: '/product', params: { name: m.query, add: '1' } })}
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}>
-        <Text style={{ color: t.muted, fontSize: 15 }}>Немає ніде — створити свій продукт</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>{s.chat.createOwn}</Text>
       </Pressable>
     </Bubble>
   );
@@ -233,13 +237,14 @@ function SearchCard({ chat, m, reply }: { chat: Chat; m: SearchMessage; reply: I
 
 function MessageView({ chat, m, onEdit }: { chat: Chat; m: Message; onEdit: (id: string, text: string) => void }) {
   const t = useTheme();
+  const s = useStrings();
   if (m.from === 'user') {
     const editable = chat.canEdit(m.id);
     return (
       <Pressable
         disabled={!editable}
-        onPress={() => choose(m.text, [{ label: 'Виправити', run: () => onEdit(m.id, m.text) }])}
-        accessibilityHint={editable ? 'Торкніться, щоб виправити' : undefined}
+        onPress={() => choose(m.text, [{ label: s.chat.edit, run: () => onEdit(m.id, m.text) }])}
+        accessibilityHint={editable ? s.chat.editHint : undefined}
         style={({ pressed }) => ({ alignSelf: 'flex-end', maxWidth: '92%', opacity: chat.editing === m.id ? 0.5 : pressed ? 0.8 : 1 })}>
         <Bubble mine>
           <Text style={{ color: t.accentText, fontSize: 16 }}>{m.text}</Text>
@@ -289,6 +294,7 @@ export function ChatPanel({
   onEdit: (id: string, text: string) => void;
 }) {
   const t = useTheme();
+  const s = useStrings();
   const scheme = useColorScheme();
   const [progress] = useState(() => new Animated.Value(0));
   const [shown, setShown] = useState(open);
@@ -331,7 +337,7 @@ export function ChatPanel({
         style={[StyleSheet.absoluteFill, { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }]}
         pointerEvents={open ? 'auto' : 'none'}>
         <BlurView intensity={24} tint={scheme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Закрити" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={s.common.close} />
       </Animated.View>
       <Animated.View
         pointerEvents={open ? 'auto' : 'none'}
@@ -350,29 +356,29 @@ export function ChatPanel({
         ]}>
         <LinearGradient colors={t.cardGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, styles.panelBg]} />
         <View style={styles.head} {...pan.panHandlers}>
-          <View style={[styles.grabber, { backgroundColor: t.muted }]} accessibilityLabel="Потягніть униз, щоб закрити" />
+          <View style={[styles.grabber, { backgroundColor: t.muted }]} accessibilityLabel={s.chat.grabber} />
           {chat.messages.length ? (
             <Pressable
               onPress={() =>
-                Alert.alert('Видалити історію?', 'Записи в журналі залишаться.', [
-                  { text: 'Скасувати', style: 'cancel' },
-                  { text: 'Видалити', style: 'destructive', onPress: chat.clear },
+                Alert.alert(s.chat.clearTitle, s.common.goneForAll, [
+                  { text: s.common.cancel, style: 'cancel' },
+                  { text: s.common.delete, style: 'destructive', onPress: chat.clear },
                 ])
               }
               accessibilityRole="button"
-              accessibilityLabel="Видалити історію"
+              accessibilityLabel={s.chat.clearA11y}
               style={({ pressed }) => [styles.headButton, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
               <Icon name="trash" glyph="🗑" color={t.danger} size={16} />
-              <Text style={{ color: t.danger, fontSize: 15, fontWeight: '600' }}>Видалити</Text>
+              <Text style={{ color: t.danger, fontSize: 15, fontWeight: '600' }}>{s.common.delete}</Text>
             </Pressable>
           ) : null}
           {/* Only closes: the history stays for next time. */}
           <Pressable
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel="Закрити"
+            accessibilityLabel={s.common.close}
             style={({ pressed }) => [styles.headButton, { borderColor: t.border, opacity: pressed ? 0.6 : 1 }]}>
-            <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Закрити</Text>
+            <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{s.common.close}</Text>
           </Pressable>
         </View>
         <ScrollView
@@ -384,7 +390,7 @@ export function ChatPanel({
             chat.messages.map((m) => <MessageView key={m.id} chat={chat} m={m} onEdit={onEdit} />)
           ) : (
             <Text style={{ color: t.muted, fontSize: 15, textAlign: 'center' }}>
-              {"Напишіть або надиктуйте, що ви з'їли: «2 яйця і кава з молоком». Тут лишатиметься історія."}
+              {s.chat.empty}
             </Text>
           )}
         </ScrollView>
