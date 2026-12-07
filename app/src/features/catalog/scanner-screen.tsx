@@ -91,22 +91,23 @@ export default function Scanner() {
         enableTorch={torch}
         onBarcodeScanned={busy ? undefined : onScanned}
       />
-      <SafeAreaView style={styles.overlay} pointerEvents="box-none">
-        <Text style={styles.hint}>{strings().scanner.pointAt}</Text>
-        <View style={styles.frame} />
-        {busy ? (
-          <ActivityIndicator color="#fff" size="large" />
-        ) : (
+      <SafeAreaView style={{ flex: 1 }} pointerEvents="box-none">
+        {/* A header like the app's: close on the left, the flash on the right. */}
+        <View style={styles.header}>
+          <IconButton icon="xmark" glyph="✕" label={strings().common.close} onPress={() => router.back()} iconSize={19} />
           <IconButton
             icon={torch ? 'flashlight.on.fill' : 'flashlight.off.fill'}
             glyph="ϟ"
             label={torch ? strings().scanner.torchOff : strings().scanner.torchOn}
             onPress={() => setTorch((on) => !on)}
-            size={56}
-            iconSize={24}
+            iconSize={20}
           />
-        )}
-        <Button title={strings().common.close} kind="secondary" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginHorizontal: 32 }} />
+        </View>
+        <View style={styles.body} pointerEvents="none">
+          <Text style={styles.hint}>{strings().scanner.pointAt}</Text>
+          <View style={styles.frame} />
+          {busy ? <ActivityIndicator color="#fff" size="large" /> : <View style={{ height: 36 }} />}
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -114,7 +115,8 @@ export default function Scanner() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: '#000' },
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
+  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 32 },
   hint: { color: '#fff', fontSize: 17, textAlign: 'center' },
   frame: { width: 280, height: 160, borderWidth: 3, borderColor: '#fff', borderRadius: 16 },
 });
