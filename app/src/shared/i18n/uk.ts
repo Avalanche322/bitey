@@ -185,6 +185,8 @@ export const uk = {
     cameraNeeded: 'Потрібен доступ до камери, щоб читати штрихкоди.',
     allowCamera: 'Дозволити камеру',
     pointAt: 'Наведіть на штрихкод',
+    torchOn: 'Увімкнути спалах',
+    torchOff: 'Вимкнути спалах',
   },
   add: {
     title: (meal: string) => `Додати: ${meal.toLowerCase()}`,

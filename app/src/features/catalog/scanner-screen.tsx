@@ -13,7 +13,7 @@ import { searchBarcodeOnWeb } from './web-finds';
 import { useDraft } from '@/shared/lib/draft';
 import { useDb } from '@/shared/db/hooks';
 import { useSync } from '@/features/sync/provider';
-import { Button } from '@/shared/ui/kit';
+import { Button, IconButton } from '@/shared/ui/kit';
 import { strings } from '@/shared/i18n';
 
 export default function Scanner() {
@@ -22,6 +22,8 @@ export default function Scanner() {
   const { api } = useSync();
   const [permission, requestPermission] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
+  // The flash stays on while it is on: for a barcode in a dim kitchen or a shop shelf.
+  const [torch, setTorch] = useState(false);
   const handled = useRef(false);
   // Opened for a chat item («Сканувати штрихкод» in its search card): the find goes there.
   const [target] = useState(takeScanTarget);
@@ -86,12 +88,24 @@ export default function Scanner() {
         style={StyleSheet.absoluteFill}
         facing="back"
         barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'] }}
+        enableTorch={torch}
         onBarcodeScanned={busy ? undefined : onScanned}
       />
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
         <Text style={styles.hint}>{strings().scanner.pointAt}</Text>
         <View style={styles.frame} />
-        {busy ? <ActivityIndicator color="#fff" size="large" /> : <View style={{ height: 36 }} />}
+        {busy ? (
+          <ActivityIndicator color="#fff" size="large" />
+        ) : (
+          <IconButton
+            icon={torch ? 'flashlight.on.fill' : 'flashlight.off.fill'}
+            glyph="ϟ"
+            label={torch ? strings().scanner.torchOff : strings().scanner.torchOn}
+            onPress={() => setTorch((on) => !on)}
+            size={56}
+            iconSize={24}
+          />
+        )}
         <Button title={strings().common.close} kind="secondary" onPress={() => router.back()} style={{ alignSelf: 'stretch', marginHorizontal: 32 }} />
       </SafeAreaView>
     </View>

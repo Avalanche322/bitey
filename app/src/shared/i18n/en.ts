@@ -181,6 +181,8 @@ export const en: Strings = {
     cameraNeeded: 'Camera access is needed to read barcodes.',
     allowCamera: 'Allow camera',
     pointAt: 'Point at a barcode',
+    torchOn: 'Turn the flash on',
+    torchOff: 'Turn the flash off',
   },
   add: {
     title: (meal) => `Add: ${meal.toLowerCase()}`,
