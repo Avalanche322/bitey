@@ -21,8 +21,8 @@ function Ring({ share, over }: { share: number; over: boolean }) {
     <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
       <Defs>
         <LinearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={t.accent} />
-          <Stop offset="1" stopColor={t.accentEnd} />
+          <Stop offset="0" stopColor={t.ring[0]} />
+          <Stop offset="1" stopColor={t.ring[1]} />
         </LinearGradient>
       </Defs>
       <Circle cx={SIZE / 2} cy={SIZE / 2} r={r} stroke={t.track} strokeWidth={STROKE} fill="none" />

@@ -13,6 +13,7 @@ import { Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/shared/ui/icon';
+import { IconButton } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
 import { useStrings } from '@/shared/i18n';
 
@@ -41,6 +42,8 @@ export function useKeyboardHeight() {
 const LINE = 22;
 const PAD = 14;
 const MAX_LINES = 6;
+/** The round buttons on both sides of the field. */
+const ROUND = 52;
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -103,21 +106,16 @@ export function InputBar({
         },
       ]}>
       {voice.active ? (
-        <Pressable
-          onPress={voice.cancel}
-          accessibilityRole="button"
-          accessibilityLabel={s.input.cancelRecording}
-          style={({ pressed }) => [styles.round, { backgroundColor: t.track, borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name="xmark" glyph="✕" color={t.text} size={20} />
-        </Pressable>
+        <IconButton icon="xmark" glyph="✕" label={s.input.cancelRecording} onPress={voice.cancel} size={ROUND} iconSize={20} />
       ) : (
-        <Pressable
+        <IconButton
+          icon="barcode.viewfinder"
+          glyph="▦"
+          label={s.common.scanBarcode}
           onPress={() => router.push('/scanner')}
-          accessibilityRole="button"
-          accessibilityLabel={s.common.scanBarcode}
-          style={({ pressed }) => [styles.round, { backgroundColor: t.track, borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name="barcode.viewfinder" glyph="▦" color={t.text} size={22} />
-        </Pressable>
+          size={ROUND}
+          iconSize={22}
+        />
       )}
       <View style={[styles.field, { backgroundColor: t.card, borderColor: voice.recording ? t.danger : t.border }]}>
         {voice.active ? (
@@ -174,20 +172,20 @@ export function InputBar({
         accessibilityState={idle ? { expanded: menuOpen } : undefined}
         style={({ pressed }) => [styles.round, styles.mic, { opacity: pressed ? 0.8 : 1 }]}>
         <LinearGradient
-          colors={voice.active ? [t.danger, t.danger] : [t.accent, t.accentEnd]}
+          colors={voice.active ? [t.danger, t.danger] : t.primary}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
         {idle ? (
           <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '45deg'] }) }] }}>
-            <Icon name="plus" glyph="+" color={t.accentText} size={24} />
+            <Icon name="plus" glyph="+" color={t.onPrimary} size={24} />
           </Animated.View>
         ) : (
           <Icon
             name={voice.active ? 'checkmark' : 'arrow.up'}
             glyph={voice.active ? '✓' : '↑'}
-            color={t.accentText}
+            color={t.onPrimary}
             size={22}
           />
         )}
@@ -223,8 +221,8 @@ const styles = StyleSheet.create({
   // Same font and width as the field, a little narrower for iOS's inner text padding.
   mirror: { position: 'absolute', left: 0, right: 10, opacity: 0 },
   carrot: { height: 50, justifyContent: 'center' },
-  round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  mic: { borderWidth: 0, overflow: 'hidden' },
+  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
+  mic: { overflow: 'hidden' },
   recording: { flex: 1, height: 50, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },
 });

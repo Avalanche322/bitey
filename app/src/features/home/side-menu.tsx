@@ -7,12 +7,12 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/provider';
 import { Icon, type IconName } from '@/shared/ui/icon';
-import { useTheme } from '@/shared/ui/theme';
+import { useScheme, useTheme } from '@/shared/ui/theme';
 import { useThemePreference, type ThemePreference } from '@/shared/ui/theme-preference';
 import { LANG_NAME, useStrings, type Lang } from '@/shared/i18n';
 import { useLanguagePreference } from '@/shared/i18n/language';
@@ -30,18 +30,36 @@ const THEMES: { value: ThemePreference; icon: IconName; glyph: string }[] = [
 
 const LANGS: Lang[] = ['uk', 'en'];
 
-function Item({ icon, glyph, label, onPress, right, color }: { icon: IconName; glyph: string; label: string; onPress: () => void; right?: React.ReactNode; color?: string }) {
+/** A row of the menu; the chosen theme or language is a rounded accent pill, like a selected segment. */
+function Item({
+  icon,
+  glyph,
+  label,
+  onPress,
+  color,
+  selected,
+}: {
+  icon: IconName;
+  glyph: string;
+  label: string;
+  onPress: () => void;
+  color?: string;
+  selected?: boolean;
+}) {
   const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.item, { backgroundColor: pressed ? t.track : 'transparent' }]}>
-      <Icon name={icon} glyph={glyph} color={color ?? t.muted} size={20} />
-      <Text style={{ flex: 1, color: color ?? t.text, fontSize: 17 }} numberOfLines={2}>
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      style={({ pressed }) => [
+        styles.item,
+        { backgroundColor: selected ? t.accentSoft : pressed ? t.track : 'transparent' },
+      ]}>
+      <Icon name={icon} glyph={glyph} color={color ?? (selected ? t.accent : t.muted)} size={17} />
+      <Text style={{ flex: 1, color: color ?? t.text, fontSize: 15, fontWeight: selected ? '600' : '400' }} numberOfLines={2}>
         {label}
       </Text>
-      {right}
     </Pressable>
   );
 }
@@ -49,12 +67,12 @@ function Item({ icon, glyph, label, onPress, right, color }: { icon: IconName; g
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useStrings();
   const [lang, chooseLang] = useLanguagePreference();
-  const scheme = useColorScheme();
+  const scheme = useScheme();
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const header = headerHeight(insets.top);
-  const panel = Math.min(320, width * 0.82);
+  const panel = Math.min(272, width * 0.7); // 15% narrower than the first 320 pt / 82%
   const [theme, chooseTheme] = useThemePreference();
   const { account, status } = useAuth();
   const problem = useSyncProblem();
@@ -124,7 +142,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             glyph={o.glyph}
             label={s.theme[o.value]}
             onPress={() => chooseTheme(o.value)}
-            right={theme === o.value ? <Icon name="checkmark" glyph="✓" color={t.accent} size={17} /> : null}
+            selected={theme === o.value}
           />
         ))}
 
@@ -136,7 +154,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             glyph="◎"
             label={LANG_NAME[value]}
             onPress={() => chooseLang(value)}
-            right={lang === value ? <Icon name="checkmark" glyph="✓" color={t.accent} size={17} /> : null}
+            selected={lang === value}
           />
         ))}
       </Animated.View>
@@ -156,6 +174,7 @@ const styles = StyleSheet.create({
   },
   panelBg: { borderBottomLeftRadius: 24 },
   account: { fontSize: 13, fontWeight: '600', paddingHorizontal: 12, paddingBottom: 8 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingHorizontal: 12, borderRadius: 12 },
+  // 15% smaller than before: 42 pt rows, 2 pt apart.
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42, paddingHorizontal: 12, borderRadius: 21 },
   section: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', paddingHorizontal: 12, marginTop: 20, marginBottom: 4 },
 });

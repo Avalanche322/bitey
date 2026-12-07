@@ -6,10 +6,10 @@
  */
 import { BlurView } from 'expo-blur';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/shared/ui/icon';
-import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { TOUCH, useScheme, useTheme } from '@/shared/ui/theme';
 import { useStrings } from '@/shared/i18n';
 
 interface Choice {
@@ -38,7 +38,7 @@ export function AddMenu({
 }) {
   const t = useTheme();
   const s = useStrings();
-  const scheme = useColorScheme();
+  const scheme = useScheme();
   const [progress] = useState(() => new Animated.Value(0));
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);

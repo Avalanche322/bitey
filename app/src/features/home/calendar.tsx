@@ -28,13 +28,13 @@ function DayCell({ day, selected, today, onPress }: { day: string; selected: boo
       <Text style={[styles.weekday, { color: selected ? t.accent : t.muted }]}>{weekday}</Text>
       <View style={styles.dot}>
         {selected ? (
-          <LinearGradient colors={[t.accent, t.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={t.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         ) : null}
         <Text
           style={{
             fontSize: 17,
             fontWeight: selected || today ? '700' : '400',
-            color: selected ? t.accentText : today ? t.accent : t.text,
+            color: selected ? t.onPrimary : today ? t.accent : t.text,
             fontVariant: ['tabular-nums'],
           }}>
           {date.getDate()}
@@ -80,6 +80,7 @@ export function Calendar({ day, today, onChange }: { day: string; today: string;
         <FlatList
           ref={list}
           data={weeks}
+          extraData={t} // a theme change redraws the cells too
           keyExtractor={(w) => w}
           horizontal
           pagingEnabled

@@ -42,10 +42,10 @@ export function Burger({ open, problem, onPress, label }: { open: boolean; probl
       accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
       hitSlop={6}
-      style={({ pressed }) => [styles.button, { backgroundColor: t.card, borderColor: t.border, opacity: pressed ? 0.7 : 1 }]}>
-      <Animated.View style={[styles.line, { backgroundColor: t.accent }, outer(1)]} />
-      <Animated.View style={[styles.line, { backgroundColor: t.accent }, middle]} />
-      <Animated.View style={[styles.line, { backgroundColor: t.accent }, outer(-1)]} />
+      style={({ pressed }) => [styles.button, { backgroundColor: t.control, borderColor: t.controlBorder, opacity: pressed ? 0.7 : 1 }]}>
+      <Animated.View style={[styles.line, { backgroundColor: t.controlIcon }, outer(1)]} />
+      <Animated.View style={[styles.line, { backgroundColor: t.controlIcon }, middle]} />
+      <Animated.View style={[styles.line, { backgroundColor: t.controlIcon }, outer(-1)]} />
       {problem && !open ? <View style={[styles.badge, { backgroundColor: t.danger, borderColor: t.bg }]} /> : null}
     </Pressable>
   );

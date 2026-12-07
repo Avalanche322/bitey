@@ -16,7 +16,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useColorScheme,
   View,
   type ScrollViewInstance,
 } from 'react-native';
@@ -27,7 +26,8 @@ import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { choose } from '@/shared/ui/choose';
 import { grams, kcal, mealLabel, parseNumber } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
-import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { Button } from '@/shared/ui/kit';
+import { TOUCH, useScheme, useTheme } from '@/shared/ui/theme';
 
 import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
 import { useStrings } from '@/shared/i18n';
@@ -37,7 +37,7 @@ function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode 
   if (mine) {
     return (
       <LinearGradient
-        colors={[t.accent, t.accentEnd]}
+        colors={t.primary}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.bubble, styles.mine]}>
@@ -136,15 +136,7 @@ function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
           <Text style={{ color: t.ok, fontWeight: '600' }}>{s.chat.logged}</Text>
         </View>
       ) : (
-        <Pressable
-          onPress={() => chat.save(reply)}
-          disabled={!ready}
-          accessibilityRole="button"
-          style={({ pressed }) => ({ opacity: !ready ? 0.4 : pressed ? 0.75 : 1 })}>
-          <LinearGradient colors={[t.accent, t.accentEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.confirm}>
-            <Text style={{ color: t.accentText, fontSize: 16, fontWeight: '700' }}>{s.common.log}</Text>
-          </LinearGradient>
-        </Pressable>
+        <Button title={s.common.log} onPress={() => chat.save(reply)} disabled={!ready} />
       )}
     </Bubble>
   );
@@ -247,7 +239,7 @@ function MessageView({ chat, m, onEdit }: { chat: Chat; m: Message; onEdit: (id:
         accessibilityHint={editable ? s.chat.editHint : undefined}
         style={({ pressed }) => ({ alignSelf: 'flex-end', maxWidth: '92%', opacity: chat.editing === m.id ? 0.5 : pressed ? 0.8 : 1 })}>
         <Bubble mine>
-          <Text style={{ color: t.accentText, fontSize: 16 }}>{m.text}</Text>
+          <Text style={{ color: t.onPrimary, fontSize: 16 }}>{m.text}</Text>
         </Bubble>
       </Pressable>
     );
@@ -295,7 +287,7 @@ export function ChatPanel({
 }) {
   const t = useTheme();
   const s = useStrings();
-  const scheme = useColorScheme();
+  const scheme = useScheme();
   const [progress] = useState(() => new Animated.Value(0));
   const [shown, setShown] = useState(open);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -421,6 +413,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingVertical: 6 },
   sep: { height: StyleSheet.hairlineWidth },
   action: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: TOUCH, borderRadius: 12, borderWidth: 1 },
-  confirm: { borderRadius: 14, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 },
 });

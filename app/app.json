@@ -11,7 +11,10 @@
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "dev.trakingcalories.app",
       "appleTeamId": "J9N9FZ3F2Q",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "UIDesignRequiresCompatibility": true
+      }
     },
     "android": {
       "adaptiveIcon": {

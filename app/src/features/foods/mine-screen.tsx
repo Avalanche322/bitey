@@ -1,15 +1,14 @@
 /** «Продукти й страви»: the products and dishes shared by all users (docs/adr/0011), search, create, edit. */
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { list } from '@/shared/db/repo';
 import { productFood, recipeFood, searchMine, type Food } from '@/shared/db/queries';
 import { useData } from '@/shared/db/hooks';
 import { kcal } from '@/shared/ui/format';
-import { Icon } from '@/shared/ui/icon';
-import { Card, Field, Row, Screen, Segmented, Separator } from '@/shared/ui/kit';
-import { TOUCH, useTheme } from '@/shared/ui/theme';
+import { Card, Field, IconButton, Row, Screen, Segmented, Separator } from '@/shared/ui/kit';
+import { useTheme } from '@/shared/ui/theme';
 import { useStrings } from '@/shared/i18n';
 
 type Kind = Food['kind'];
@@ -40,14 +39,29 @@ export default function Mine() {
     <Screen edges={['bottom']}>
       <Stack.Screen
         options={{
+          // Without iOS 26's glass capsule, the same round button as everywhere else.
+          unstable_headerRightItems: () => [
+            {
+              type: 'custom',
+              hidesSharedBackground: true,
+              element: (
+                <IconButton
+                  icon="plus"
+                  glyph="+"
+                  label={kind === 'product' ? s.foods.createProduct : s.foods.createDish}
+                  onPress={() => open()}
+                />
+              ),
+            },
+          ],
+          // The web preview has no header items: the same button as a plain header element.
           headerRight: () => (
-            <Pressable
+            <IconButton
+              icon="plus"
+              glyph="+"
+              label={kind === 'product' ? s.foods.createProduct : s.foods.createDish}
               onPress={() => open()}
-              accessibilityRole="button"
-              accessibilityLabel={kind === 'product' ? s.foods.createProduct : s.foods.createDish}
-              style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="plus" glyph="+" color={t.accent} size={22} />
-            </Pressable>
+            />
           ),
         }}
       />
