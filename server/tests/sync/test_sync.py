@@ -219,8 +219,3 @@ def test_recipe_values_per_100g_sync(client):
 
     rows = {c["row"]["id"]: c["row"] for c in pull(client)["changes"] if c["table"] == "recipes"}
     assert (rows[typed["id"]]["kcal_100g"], rows[typed["id"]]["carbs_100g"]) == (220, 21)
-
-
-def test_recipe_items_are_not_a_sync_table(client):
-    resp = client.post(PUSH, json={"changes": [{"table": "recipe_items", "row": {}}]})
-    assert resp.status_code == 422

@@ -87,6 +87,25 @@ def test_push_portion_on_someone_elses_product(client, other_client):
     assert [c["table"] for c in pull(client)["changes"]] == ["products", "portions"]
 
 
+def test_dish_ingredients_are_shared(client, other_client):
+    egg = product_row()
+    dish = {"id": str(uuid.uuid4()), "name": "Омлет", "kcal_100g": 150, "cooked_weight_g": 180,
+            "updated_at": ts(-5)}  # fmt: skip
+    item = {"id": str(uuid.uuid4()), "recipe_id": dish["id"], "product_id": egg["id"],
+            "grams": 110, "updated_at": ts(-5)}  # fmt: skip
+    # Children may come before their parents in one batch (deferred foreign keys).
+    body = push(client, ("recipe_items", item), ("recipes", dish), ("products", egg))
+    assert body["errors"] == []
+
+    changes = pull(other_client)["changes"]
+    assert [c["table"] for c in changes] == ["products", "recipes", "recipe_items"]
+    assert changes[1]["row"]["cooked_weight_g"] == 180
+    assert changes[2]["row"]["grams"] == 110
+
+    other_client.patch(f"/api/v1/recipe-items/{item['id']}", json={"grams": 120})
+    assert client.get(f"/api/v1/recipe-items/{item['id']}").json()["grams"] == 120
+
+
 def test_push_ignores_a_client_supplied_owner(client, other_client):
     mine = product_row(name="Моє", user_id=me(other_client))
     push(client, ("products", mine))

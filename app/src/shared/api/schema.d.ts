@@ -260,6 +260,43 @@ export interface paths {
         patch: operations["update_item_api_v1_recipes__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/recipe-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Items */
+        get: operations["list_items_api_v1_recipe_items_get"];
+        put?: never;
+        /** Create Item */
+        post: operations["create_item_api_v1_recipe_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item */
+        get: operations["get_item_api_v1_recipe_items__item_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Item */
+        delete: operations["delete_item_api_v1_recipe_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Item */
+        patch: operations["update_item_api_v1_recipe_items__item_id__patch"];
+        trace?: never;
+    };
     "/api/v1/portions": {
         parameters: {
             query?: never;
@@ -1209,7 +1246,7 @@ export interface components {
              * Table
              * @enum {string}
              */
-            table: "products" | "product_aliases" | "recipes" | "portions" | "log_entries" | "goals" | "profile";
+            table: "products" | "product_aliases" | "recipes" | "recipe_items" | "portions" | "log_entries" | "goals" | "profile";
             /**
              * Id
              * Format: uuid
@@ -1224,7 +1261,7 @@ export interface components {
              * Table
              * @enum {string}
              */
-            table: "products" | "product_aliases" | "recipes" | "portions" | "log_entries" | "goals" | "profile";
+            table: "products" | "product_aliases" | "recipes" | "recipe_items" | "portions" | "log_entries" | "goals" | "profile";
             /** Id */
             id: string | null;
             /** Detail */
@@ -1271,6 +1308,72 @@ export interface components {
             carbs_100g: number;
             /** Fiber 100G */
             fiber_100g?: number | null;
+            /** Cooked Weight G */
+            cooked_weight_g?: number | null;
+        };
+        /** RecipeItemCreate */
+        RecipeItemCreate: {
+            /** Id */
+            id?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /**
+             * Recipe Id
+             * Format: uuid
+             */
+            recipe_id: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Grams */
+            grams: number;
+        };
+        /** RecipeItemRead */
+        RecipeItemRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Server Seq */
+            server_seq: number;
+            /**
+             * Recipe Id
+             * Format: uuid
+             */
+            recipe_id: string;
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Grams */
+            grams: number;
+        };
+        /** RecipeItemUpdate */
+        RecipeItemUpdate: {
+            /** Recipe Id */
+            recipe_id?: string | null;
+            /** Product Id */
+            product_id?: string | null;
+            /** Grams */
+            grams?: number | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** RecipeRead */
         RecipeRead: {
@@ -1314,6 +1417,8 @@ export interface components {
             carbs_100g: number;
             /** Fiber 100G */
             fiber_100g?: number | null;
+            /** Cooked Weight G */
+            cooked_weight_g?: number | null;
         };
         /** RecipeUpdate */
         RecipeUpdate: {
@@ -1329,6 +1434,8 @@ export interface components {
             carbs_100g?: number | null;
             /** Fiber 100G */
             fiber_100g?: number | null;
+            /** Cooked Weight G */
+            cooked_weight_g?: number | null;
             /** Updated At */
             updated_at?: string | null;
         };
@@ -1354,7 +1461,7 @@ export interface components {
              * Table
              * @enum {string}
              */
-            table: "products" | "product_aliases" | "recipes" | "portions" | "log_entries" | "goals" | "profile";
+            table: "products" | "product_aliases" | "recipes" | "recipe_items" | "portions" | "log_entries" | "goals" | "profile";
             /** Row */
             row: {
                 [key: string]: unknown;
@@ -2477,6 +2584,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecipeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_items_api_v1_recipe_items_get: {
+        parameters: {
+            query?: {
+                include_deleted?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeItemRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_item_api_v1_recipe_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeItemCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeItemRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_api_v1_recipe_items__item_id__get: {
+        parameters: {
+            query?: {
+                include_deleted?: boolean;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeItemRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_item_api_v1_recipe_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_item_api_v1_recipe_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeItemRead"];
                 };
             };
             /** @description Validation Error */

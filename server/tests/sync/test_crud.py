@@ -149,7 +149,7 @@ def test_recipe_has_values_per_100g(client):
     assert resp.status_code == 201, resp.text
     got = resp.json()
     assert (got["kcal_100g"], got["protein_100g"], got["fiber_100g"]) == (250, 11, None)
-    assert "cooked_weight_g" not in got
+    assert got["cooked_weight_g"] is None
 
     plain = client.post("/api/v1/recipes", json={"name": "Борщ мій", "kcal_100g": 49}).json()
     assert (plain["protein_100g"], plain["fat_100g"], plain["carbs_100g"]) == (0, 0, 0)
@@ -163,5 +163,10 @@ def test_recipe_values_need_kcal_and_no_negatives(client):
     assert resp.status_code == 422
 
 
-def test_recipe_items_are_gone(client):
-    assert client.get("/api/v1/recipe-items").status_code == 404
+def test_recipe_cooked_weight_and_ingredient_grams_are_positive(client, product):
+    bad = {"name": "x", "kcal_100g": 10, "cooked_weight_g": 0}
+    assert client.post("/api/v1/recipes", json=bad).status_code == 422
+    recipe = client.post("/api/v1/recipes", json={"name": "x", "kcal_100g": 10}).json()
+    item = {"recipe_id": recipe["id"], "product_id": product["id"], "grams": 0}
+    assert client.post("/api/v1/recipe-items", json=item).status_code == 422
+    assert client.post("/api/v1/recipe-items", json=item | {"grams": 60}).status_code == 201

@@ -1,5 +1,6 @@
 import {
   bmr,
+  dishFromParts,
   forGrams,
   dailyGoal,
   DEFAULT_GOAL,
@@ -36,6 +37,26 @@ describe('sum', () => {
   });
   it('is empty-safe', () => {
     expect(sum([])).toEqual({ kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: null });
+  });
+});
+
+describe('dishFromParts', () => {
+  const parts = [{ per100: oats, grams: 60 }, { per100: milk, grams: 200 }];
+  it('divides the pot by the sum of the ingredients', () => {
+    const dish = dishFromParts(parts, null);
+    expect(dish.rawGrams).toBe(260);
+    expect(dish.weight).toBe(260);
+    expect(Math.round(dish.total.kcal)).toBe(342);
+    expect(round1(dish.per100!.kcal_100g)).toBe(131.5);
+  });
+  it('divides by the cooked weight when given', () => {
+    const dish = dishFromParts(parts, 300);
+    expect(dish.weight).toBe(300);
+    expect(round1(dish.per100!.kcal_100g)).toBe(114);
+    expect(round1(dish.per100!.fiber_100g!)).toBe(2);
+  });
+  it('has no values per 100 g without ingredients', () => {
+    expect(dishFromParts([], null).per100).toBeNull();
   });
 });
 

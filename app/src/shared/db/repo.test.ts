@@ -29,7 +29,7 @@ import {
 import { MIGRATIONS, migrate } from './schema';
 import { openTestDb } from './testing';
 
-const dish = { kcal_100g: 120, protein_100g: 4, fat_100g: 2, carbs_100g: 20, fiber_100g: null };
+const dish = { kcal_100g: 120, protein_100g: 4, fat_100g: 2, carbs_100g: 20, fiber_100g: null, cooked_weight_g: null };
 
 let db: Db & { close(): void };
 beforeEach(async () => {

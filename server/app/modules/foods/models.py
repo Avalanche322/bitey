@@ -50,8 +50,9 @@ class ProductAlias(SyncMixin, Base):
 
 
 class Recipe(SyncMixin, Base):
-    """A dish: a name and its values per 100 g (from a menu, a label or the web). The weight
-    of one piece is a portion «шт». No ingredients."""
+    """A dish: a name and its values per 100 g (from a menu, a label or the web, or counted from
+    its ingredients). The weight of one piece is a portion «шт». Ingredients are optional
+    (RecipeItem); the values per 100 g are what is logged, and the user may correct them."""
 
     __tablename__ = "recipes"
     __table_args__ = (
@@ -59,6 +60,9 @@ class Recipe(SyncMixin, Base):
             "kcal_100g >= 0 AND protein_100g >= 0 AND fat_100g >= 0 AND carbs_100g >= 0"
             " AND COALESCE(fiber_100g, 0) >= 0",
             name="nutrients_non_negative",
+        ),
+        CheckConstraint(
+            "cooked_weight_g IS NULL OR cooked_weight_g > 0", name="cooked_weight_positive"
         ),
     )
 
@@ -68,6 +72,20 @@ class Recipe(SyncMixin, Base):
     fat_100g: Mapped[float] = mapped_column(Float, default=0)
     carbs_100g: Mapped[float] = mapped_column(Float, default=0)
     fiber_100g: Mapped[float | None] = mapped_column(Float)
+    # Weight of the cooked dish, when it differs from the sum of its ingredients (water boils
+    # off); NULL: the sum is used to count the values per 100 g.
+    cooked_weight_g: Mapped[float | None] = mapped_column(Float)
+
+
+class RecipeItem(SyncMixin, Base):
+    """An ingredient of a dish: a product and how many grams of it go in."""
+
+    __tablename__ = "recipe_items"
+    __table_args__ = (CheckConstraint("grams > 0", name="grams_positive"),)
+
+    recipe_id: Mapped[uuid.UUID] = mapped_column(deferred_fk("recipes.id"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(deferred_fk("products.id"), index=True)
+    grams: Mapped[float] = mapped_column(Float)
 
 
 class Portion(SyncMixin, Base):

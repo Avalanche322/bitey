@@ -40,6 +40,13 @@ class RecipeFields(Fields):
     fat_100g: float = Field(default=0, ge=0)
     carbs_100g: float = Field(default=0, ge=0)
     fiber_100g: float | None = Field(default=None, ge=0)
+    cooked_weight_g: float | None = Field(default=None, gt=0)
+
+
+class RecipeItemFields(Fields):
+    recipe_id: uuid.UUID
+    product_id: uuid.UUID
+    grams: float = Positive
 
 
 class ExactlyOneTarget(Fields):
@@ -61,4 +68,5 @@ class PortionFields(ExactlyOneTarget):
 PRODUCT = Schemas(ProductFields)
 PRODUCT_ALIAS = Schemas(ProductAliasFields)
 RECIPE = Schemas(RecipeFields)
+RECIPE_ITEM = Schemas(RecipeItemFields)
 PORTION = Schemas(PortionFields)

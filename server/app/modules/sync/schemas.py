@@ -9,7 +9,8 @@ from pydantic import (
 )
 
 SyncTable = Literal[
-    "products", "product_aliases", "recipes", "portions", "log_entries", "goals", "profile",
+    "products", "product_aliases", "recipes", "recipe_items", "portions", "log_entries", "goals",
+    "profile",
 ]  # fmt: skip
 MAX_PUSH_CHANGES = 500
 

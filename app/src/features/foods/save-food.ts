@@ -2,7 +2,7 @@
 import type { CatalogProduct } from '@/shared/api/client';
 import type { Db } from '@/shared/db/db';
 import { newId } from '@/shared/db/ids';
-import { aliasesFor, portionsFor, productFood, type Food } from '@/shared/db/queries';
+import { aliasesFor, portionsFor, productFood, recipeItems, type Food } from '@/shared/db/queries';
 import { getById, list, saveAll, softDelete, type Write } from '@/shared/db/repo';
 import type { Product } from '@/shared/domain/types';
 import { parseNumber } from '@/shared/ui/format';
@@ -94,6 +94,8 @@ export interface DishData {
   protein_100g: number;
   fat_100g: number;
   carbs_100g: number;
+  /** Weight of the cooked dish, when it was put together from products and cooking changed it. */
+  cooked_weight_g?: number | null;
 }
 
 /** The portion that says how much one piece weighs. */
@@ -105,23 +107,42 @@ export async function pieceOf(db: Db, recipeId: string) {
   return (await portionsFor(db, { kind: 'recipe', id: recipeId })).find((p) => isPiece(p.name)) ?? null;
 }
 
+/** An ingredient as the dish form gives it: a product of mine and its grams (id when stored). */
+export interface IngredientData {
+  id?: string;
+  product_id: string;
+  grams: number;
+}
+
 /**
  * Saves a dish: its values per 100 g and, optionally, the weight of one piece (a portion «шт»,
- * so the amount can be typed in pieces).
+ * so the amount can be typed in pieces). `ingredients`, when given, replace the stored ones:
+ * the products it was put together from (they only count the values, which stay as given).
  */
-export async function saveDish(db: Db, id: string | undefined, data: DishData, pieceG: number | null): Promise<string> {
+export async function saveDish(
+  db: Db,
+  id: string | undefined,
+  data: DishData,
+  pieceG: number | null,
+  ingredients?: readonly IngredientData[],
+): Promise<string> {
   const recipeId = id ?? newId();
   const piece = id ? await pieceOf(db, recipeId) : null;
+  const stored = id && ingredients ? await recipeItems(db, recipeId) : [];
 
   const writes: Write[] = [
     {
       table: 'recipes',
       draft: {
+        cooked_weight_g: null,
         ...data,
         id: recipeId,
         fiber_100g: null,
       },
     },
+    ...(ingredients ?? []).map(
+      (i): Write => ({ table: 'recipe_items', draft: { id: i.id, recipe_id: recipeId, product_id: i.product_id, grams: i.grams } }),
+    ),
   ];
   if (pieceG && pieceG > 0) {
     writes.push({
@@ -131,6 +152,9 @@ export async function saveDish(db: Db, id: string | undefined, data: DishData, p
   }
   await saveAll(db, writes);
   if (piece && !(pieceG && pieceG > 0)) await softDelete(db, 'portions', [piece.id]);
+  const kept = new Set((ingredients ?? []).map((i) => i.id));
+  const removed = stored.filter((i) => !kept.has(i.id)).map((i) => i.id);
+  if (removed.length) await softDelete(db, 'recipe_items', removed);
   return recipeId;
 }
 
@@ -142,6 +166,8 @@ export async function deleteFood(db: Db, target: Target) {
     await softDelete(db, 'product_aliases', aliases.map((a) => a.id));
     await softDelete(db, 'products', [target.id]);
   } else {
+    const items = await recipeItems(db, target.id);
+    await softDelete(db, 'recipe_items', items.map((i) => i.id));
     await softDelete(db, 'recipes', [target.id]);
   }
   await softDelete(db, 'portions', portions.map((p) => p.id));

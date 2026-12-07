@@ -49,7 +49,10 @@ export interface ProductAlias extends SyncFields {
   alias: string;
 }
 
-/** A dish: a name and its values per 100 g. The weight of one piece is a portion «шт». */
+/**
+ * A dish: a name and its values per 100 g, which is what is logged. The weight of one piece is a
+ * portion «шт». It may be put together from products (RecipeItem), which only count the values.
+ */
 export interface Recipe extends SyncFields {
   name: string;
   kcal_100g: number;
@@ -57,6 +60,15 @@ export interface Recipe extends SyncFields {
   fat_100g: number;
   carbs_100g: number;
   fiber_100g: number | null;
+  /** Weight of the cooked dish when it differs from the sum of its ingredients; null: the sum. */
+  cooked_weight_g: number | null;
+}
+
+/** An ingredient of a dish, optional: a product and how many grams of it go in. */
+export interface RecipeItem extends SyncFields {
+  recipe_id: string;
+  product_id: string;
+  grams: number;
 }
 
 export interface Portion extends SyncFields {
@@ -104,6 +116,7 @@ export interface TableRows {
   products: Product;
   product_aliases: ProductAlias;
   recipes: Recipe;
+  recipe_items: RecipeItem;
   portions: Portion;
   log_entries: LogEntry;
   goals: Goal;
@@ -117,6 +130,7 @@ export const SYNC_TABLES: readonly TableName[] = [
   'products',
   'product_aliases',
   'recipes',
+  'recipe_items',
   'portions',
   'log_entries',
   'goals',

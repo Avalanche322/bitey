@@ -123,6 +123,16 @@ UPDATE recipes SET kcal_100g = COALESCE(kcal_100g, 0), protein_100g = COALESCE(p
   fat_100g = COALESCE(fat_100g, 0), carbs_100g = COALESCE(carbs_100g, 0)
   WHERE kcal_100g IS NULL OR protein_100g IS NULL OR fat_100g IS NULL OR carbs_100g IS NULL;
 `,
+  // 8: a dish may be put together from products, optionally (server migration 0014): its
+  // ingredients and the weight of the cooked dish. The values per 100 g stay what is logged.
+  `
+ALTER TABLE recipes ADD COLUMN cooked_weight_g REAL;
+CREATE TABLE recipe_items (${SYNC},
+  recipe_id TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  grams REAL NOT NULL);
+CREATE INDEX ix_recipe_items_recipe_id ON recipe_items (recipe_id);
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

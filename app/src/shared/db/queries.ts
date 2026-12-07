@@ -10,6 +10,7 @@ import type {
   Product,
   Profile,
   Recipe,
+  RecipeItem,
 } from '@/shared/domain/types';
 import { matchedWords } from '@/shared/domain/parse';
 
@@ -58,6 +59,10 @@ export async function profile(db: Db): Promise<Profile | null> {
 export async function productByBarcode(db: Db, code: string): Promise<Product | null> {
   const rows = await list(db, 'products', { where: 'barcode = ? OR off_code = ?', params: [code, code], limit: 1 });
   return rows[0] ?? null;
+}
+
+export async function recipeItems(db: Db, recipeId: string): Promise<RecipeItem[]> {
+  return list(db, 'recipe_items', { where: 'recipe_id = ?', params: [recipeId], orderBy: 'created_at' });
 }
 
 export function recipeFood(recipe: Recipe): Food {

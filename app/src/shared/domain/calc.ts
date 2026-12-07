@@ -23,6 +23,34 @@ export function forGrams(per100: Per100, grams: number): Nutrients {
   };
 }
 
+export interface DishPart {
+  per100: Per100;
+  grams: number;
+}
+
+/**
+ * A dish put together from products: the whole pot and its values per 100 g. Cooking changes
+ * the weight (water boils off), so the pot is divided by the cooked weight when given, else by
+ * the sum of the ingredients. per100 is null while there is no weight to divide by.
+ */
+export function dishFromParts(parts: readonly DishPart[], cookedWeightG: number | null) {
+  const total = sum(parts.map((p) => forGrams(p.per100, p.grams)));
+  const rawGrams = parts.reduce((acc, p) => acc + p.grams, 0);
+  const weight = cookedWeightG && cookedWeightG > 0 ? cookedWeightG : rawGrams;
+  const k = weight > 0 ? 100 / weight : 0;
+  const per100: Per100 | null =
+    weight > 0
+      ? {
+          kcal_100g: total.kcal * k,
+          protein_100g: total.protein * k,
+          fat_100g: total.fat * k,
+          carbs_100g: total.carbs * k,
+          fiber_100g: total.fiber === null ? null : total.fiber * k,
+        }
+      : null;
+  return { total, rawGrams, weight, per100 };
+}
+
 /** Fiber stays null only if no part has it: an unknown part is not counted as zero fiber. */
 export function sum(parts: readonly Nutrients[]): Nutrients {
   return parts.reduce<Nutrients>(

@@ -11,6 +11,7 @@ for _model, _schemas, _prefix, _tag in (
     (models.Product, schemas.PRODUCT, "/products", "products"),
     (models.ProductAlias, schemas.PRODUCT_ALIAS, "/product-aliases", "products"),
     (models.Recipe, schemas.RECIPE, "/recipes", "recipes"),
+    (models.RecipeItem, schemas.RECIPE_ITEM, "/recipe-items", "recipes"),
     (models.Portion, schemas.PORTION, "/portions", "portions"),
 ):
     router.include_router(crud_router(_model, _schemas, _prefix, _tag))
