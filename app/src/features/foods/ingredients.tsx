@@ -1,6 +1,6 @@
 /**
- * The optional ingredients of a dish: products of mine (or found in Open Food Facts) and how much
- * of each goes in, in grams or pieces. They only count the dish's values per 100 g; the dish
+ * The optional ingredients of a dish: products of mine, or found in Open Food Facts, on the web or
+ * by the barcode (saved as mine on the way), and how much of each goes in, in grams or pieces. They only count the dish's values per 100 g; the dish
  * screen shows the total and lets the user correct the values.
  */
 import { useEffect, useState } from 'react';
@@ -12,6 +12,8 @@ import { forGrams } from '@/shared/domain/calc';
 import { newId } from '@/shared/db/ids';
 import { searchMine, type Food } from '@/shared/db/queries';
 import { useData, useDb } from '@/shared/db/hooks';
+import { scanInto } from '@/features/catalog/catalog-view';
+import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { useSync } from '@/features/sync/provider';
 import { grams, kcal } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
@@ -97,7 +99,10 @@ export function Ingredients({ items, onChange }: { items: IngredientForm[]; onCh
   );
 }
 
-/** Products of mine first, then Open Food Facts (adopted as one of mine when picked). */
+/**
+ * Products of mine first, then Open Food Facts (adopted as one of mine when picked), the web
+ * (checked in the product form first) and the barcode scanner, like the add screen.
+ */
 function Search({ onPick, onCancel }: { onPick: (product: Food) => void; onCancel: () => void }) {
   const t = useTheme();
   const s = useStrings();
@@ -138,6 +143,8 @@ function Search({ onPick, onCancel }: { onPick: (product: Food) => void; onCance
       setAdopting(false);
     }
   };
+  // The dish screen stays open under the scanner and the product form, so the find comes back here.
+  const scan = () => scanInto((found) => (found.food ? onPick(found.food) : void pickCatalog(found.catalog)));
 
   return (
     <Card>
@@ -165,8 +172,11 @@ function Search({ onPick, onCancel }: { onPick: (product: Food) => void; onCance
             />
           ))}
           {offs && !offs.items.length ? <Text style={{ color: t.muted }}>{offs.error ?? s.common.nothingFound}</Text> : null}
+          {/* A new query starts with the button again. */}
+          <WebResults key={q} what={{ q }} onPick={(find) => checkWebFind({ find, said: q, onSaved: onPick })} />
         </>
       ) : null}
+      <Button title={s.common.scanBarcode} kind="secondary" onPress={scan} />
       <Button title={s.common.cancel} kind="plain" onPress={onCancel} />
     </Card>
   );
