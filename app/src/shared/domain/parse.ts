@@ -142,16 +142,24 @@ const PIECE = /^(1\s*)?(шт|штук|штука|piece)/i;
  * Grams for a parsed item and a found food. `extraWords` are the item's words that did not
  * match the food name (e.g. «склянки» in «склянки молока»); they may name a portion.
  * Without a unit, small numbers count portions (2 яйця) and large ones grams (вівсянка 60).
+ * `whole` is the weight of a whole cooked dish of mine: when it has no portions, a counted
+ * amount («одна канапка») is that many whole dishes rather than the model's estimate.
  */
 /** No portion of mine: an estimate, which the review marks «(приблизно)». */
 const guess = (each: number, k: number): Amount => ({ grams: Math.round(each * k), guessed: true });
 
-export function amountInGrams(item: PhraseItem, extraWords: string, portions: readonly NamedPortion[]): Amount {
+export function amountInGrams(
+  item: PhraseItem,
+  extraWords: string,
+  portions: readonly NamedPortion[],
+  whole: number | null = null,
+): Amount {
   const { qty, unit } = item;
   const named = extraWords
     ? portions.find((p) => matchedWords(extraWords, p.name) > 0)
     : undefined;
   const first = portions[0];
+  const dish = whole && whole > 0 ? { name: 'шт', grams: whole } : undefined;
   const times = (p: NamedPortion | undefined, k: number): Amount | null =>
     p ? { grams: p.grams * k, guessed: false, portion: p.name } : null;
 
@@ -163,13 +171,13 @@ export function amountInGrams(item: PhraseItem, extraWords: string, portions: re
     case 'l':
       return { grams: qty! * 1000, guessed: false };
     case 'pcs':
-      return times(portions.find((p) => PIECE.test(p.name)) ?? named ?? first, qty!) ?? guess(item.each ?? 100, qty!);
+      return times(portions.find((p) => PIECE.test(p.name)) ?? named ?? first ?? dish, qty!) ?? guess(item.each ?? 100, qty!);
     case 'portion':
       return times(named ?? first, qty!) ?? guess(item.each ?? 300, qty!);
   }
   if (named) return times(named, qty ?? 1)!;
   if (qty !== null && qty >= 20) return { grams: qty, guessed: false };
-  return times(first, qty ?? 1) ?? guess(item.each ?? 100, qty ?? 1);
+  return times(first ?? (qty !== null ? dish : undefined), qty ?? 1) ?? guess(item.each ?? 100, qty ?? 1);
 }
 
 const MEAL_WORDS: [RegExp, 'breakfast' | 'lunch' | 'dinner' | 'snack'][] = [

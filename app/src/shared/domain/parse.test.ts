@@ -100,6 +100,16 @@ describe('amountInGrams', () => {
     expect(amountInGrams({ words: 'борщ', qty: 1, unit: 'portion', each: 320 }, '', [])).toEqual({ grams: 320, guessed: true });
     expect(amountInGrams({ words: 'рис', qty: 150, unit: 'g', each: 200 }, '', [])).toEqual({ grams: 150, guessed: false });
   });
+
+  it('counts whole dishes by their cooked weight when the dish has no portions', () => {
+    const one = { words: 'канапка', qty: 1, unit: 'pcs' as const, each: 60 };
+    expect(amountInGrams(one, '', [], 110)).toEqual({ grams: 110, guessed: false, portion: 'шт' });
+    expect(amountInGrams({ words: 'канапки', qty: 2, unit: null, each: 60 }, '', [], 110).grams).toBe(220);
+    // A portion of mine still wins, and no count means no whole pot of soup.
+    expect(amountInGrams(one, '', [{ name: 'половинка', grams: 55 }], 110).grams).toBe(55);
+    expect(amountInGrams({ words: 'борщ', qty: null, unit: null, each: 300 }, '', [], 3000)).toEqual({ grams: 300, guessed: true });
+    expect(amountInGrams({ words: 'борщ', qty: 1, unit: 'portion', each: 300 }, '', [], 3000).grams).toBe(300);
+  });
 });
 
 describe('mealFromText', () => {

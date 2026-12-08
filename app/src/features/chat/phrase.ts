@@ -70,10 +70,21 @@ async function asFood(db: Db, c: Candidate): Promise<Food | null> {
   return foodById(db, c.kind, c.id);
 }
 
+/** The weight of a whole cooked dish of mine, if it was given. */
+async function dishWeight(db: Db, food: Pick<Food, 'kind' | 'id'>): Promise<number | null> {
+  if (food.kind !== 'recipe') return null;
+  const [recipe] = await list(db, 'recipes', { where: 'id = ?', params: [food.id] });
+  return recipe?.cooked_weight_g ?? null;
+}
+
+async function amountOf(db: Db, item: PhraseItem, food: Pick<Food, 'kind' | 'id'>, text: string) {
+  const [portions, whole] = await Promise.all([portionsFor(db, food), dishWeight(db, food)]);
+  return amountInGrams(item, leftover(item.words, text), portions, whole);
+}
+
 /** Grams for an item once a food is chosen (also used when the user picks another match). */
 export async function amountFor(db: Db, item: PhraseItem, food: Pick<Food, 'kind' | 'id' | 'name'>) {
-  const portions = await portionsFor(db, food);
-  return amountInGrams(item, leftover(item.words, food.name), portions);
+  return amountOf(db, item, food, food.name);
 }
 
 /**
@@ -115,8 +126,7 @@ export async function resolveItems(db: Db, items: readonly PhraseItem[]): Promis
       result.push({ item, food: null, grams: 0, guessed: true, alternatives });
       continue;
     }
-    const portions = await portionsFor(db, food);
-    const amount = amountInGrams(item, leftover(item.words, best!.text), portions);
+    const amount = await amountOf(db, item, food, best!.text);
     result.push({ item, food, ...amount, alternatives });
   }
   return result;

@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/provider';
 import { dailyGoal, goalOn, totals } from '@/shared/domain/calc';
-import { localDay } from '@/shared/domain/dates';
+import { useToday } from '@/shared/lib/use-today';
 import type { Meal } from '@/shared/domain/types';
 import { entriesForDay, goals } from '@/shared/db/queries';
 import { ChatPanel } from '@/features/chat/chat-panel';
@@ -47,8 +47,15 @@ export default function Home() {
   const s = useStrings();
   const { status } = useAuth();
   const insets = useSafeAreaInsets();
-  const today = localDay();
+  const today = useToday();
   const [day, setDay] = useState(today);
+  // A new day began while the app was open or in the background: follow it, unless another
+  // day was picked on purpose.
+  const [seenToday, setSeenToday] = useState(today);
+  if (today !== seenToday) {
+    setSeenToday(today);
+    if (day === seenToday) setDay(today);
+  }
   const [menuOpen, setMenuOpen] = useState(false);
   const [text, setText] = useState('');
   const [chatOpen, setChatOpen] = useState(false);

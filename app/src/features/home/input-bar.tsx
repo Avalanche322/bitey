@@ -83,15 +83,22 @@ export function InputBar({
   const shown = Math.min(Math.max(lines, 1), MAX_LINES);
   // «+» turns into ✕ while the add menu is open.
   const [turn] = useState(() => new Animated.Value(0));
+  const idle = !voice.active && !typed;
   useEffect(() => {
+    // While recording or typing the «+» is not on screen, and a native animation of a view
+    // that is gone never reaches its end: the «+» came back still turned into ✕. Set it at once.
+    if (!idle) {
+      turn.stopAnimation();
+      turn.setValue(menuOpen ? 1 : 0);
+      return;
+    }
     Animated.timing(turn, {
       toValue: menuOpen ? 1 : 0,
       duration: 220,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [menuOpen, turn]);
-  const idle = !voice.active && !typed;
+  }, [menuOpen, idle, turn]);
   return (
     <View
       onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
