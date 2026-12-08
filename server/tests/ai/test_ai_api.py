@@ -135,7 +135,28 @@ def test_transcribe_returns_text_and_prompts_with_my_foods(client, models):
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"text": "На обід вівсянка 60 грам."}
     sent = route.calls.last.request.content
-    assert b"fake-audio" in sent and "Вівсянка".encode() in sent and b'name="language"' in sent
+    assert b"fake-audio" in sent and "Вівсянка".encode() in sent
+    assert b'name="language"\r\n\r\nuk\r\n' in sent  # Ukrainian unless the app says otherwise
+
+
+def test_transcribe_listens_in_the_apps_language(client, models):
+    route = models.post(STT_URL).mock(return_value=httpx.Response(200, json={"text": "Two eggs"}))
+
+    resp = client.post(
+        "/api/v1/transcribe",
+        files={"audio": ("rec.m4a", b"fake-audio", "audio/m4a")},
+        data={"language": "en"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    sent = route.calls.last.request.content
+    assert b'name="language"\r\n\r\nen\r\n' in sent and b"Breakfast, lunch" in sent
+    bad = client.post(
+        "/api/v1/transcribe",
+        files={"audio": ("rec.m4a", b"fake-audio", "audio/m4a")},
+        data={"language": "de"},
+    )
+    assert bad.status_code == 422
 
 
 def test_transcribe_rejects_empty_and_huge_recordings(client, models):

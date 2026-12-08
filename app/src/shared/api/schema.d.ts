@@ -512,7 +512,7 @@ export interface paths {
         put?: never;
         /**
          * Transcribe
-         * @description Speech (m4a/wav/…) to text, in Ukrainian.
+         * @description Speech (m4a/wav/…) to text in the app's language (Ukrainian unless told otherwise).
          */
         post: operations["transcribe_api_v1_transcribe_post"];
         delete?: never;
@@ -611,6 +611,12 @@ export interface components {
              * Format: binary
              */
             audio: string;
+            /**
+             * Language
+             * @default uk
+             * @enum {string}
+             */
+            language: "uk" | "en";
         };
         /** CatalogProductRead */
         CatalogProductRead: {

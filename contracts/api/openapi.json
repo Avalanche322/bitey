@@ -2651,7 +2651,7 @@
           "ai"
         ],
         "summary": "Transcribe",
-        "description": "Speech (m4a/wav/…) to text, in Ukrainian.",
+        "description": "Speech (m4a/wav/…) to text in the app's language (Ukrainian unless told otherwise).",
         "operationId": "transcribe_api_v1_transcribe_post",
         "requestBody": {
           "content": {
@@ -2926,6 +2926,15 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "Audio"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "uk",
+              "en"
+            ],
+            "title": "Language",
+            "default": "uk"
           }
         },
         "type": "object",

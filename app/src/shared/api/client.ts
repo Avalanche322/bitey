@@ -7,7 +7,7 @@ import { File } from 'expo-file-system';
 import type { TableName } from '@/shared/domain/types';
 
 import type { components } from './schema';
-import { strings } from '@/shared/i18n';
+import { language, strings } from '@/shared/i18n';
 
 export interface ServerConfig {
   baseUrl: string; // e.g. https://vivobook-server.<tailnet>.ts.net
@@ -137,11 +137,12 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
     /** Split a phrase into foods with the server's LLM. Fails with 503 or a timeout. */
     parse: (text: string) =>
       request<Schemas['ParseResponse']>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),
-    /** Speech to text. `uri` is a local recording (m4a). */
+    /** Speech to text, heard in the app's language. `uri` is a local recording (m4a). */
     transcribe: (uri: string) => {
       const body = new FormData();
       // Expo's fetch takes a Blob-like file; React Native's {uri, name, type} part is rejected.
       body.append('audio', new File(uri), 'speech.m4a');
+      body.append('language', language());
       return request<Schemas['TranscribeResponse']>('/api/v1/transcribe', { method: 'POST', body }, AI_TIMEOUT_MS);
     },
   };
