@@ -58,6 +58,20 @@
         {
           "microphonePermission": "Мікрофон потрібен, щоб надиктувати, що ви з'їли."
         }
+      ],
+      "expo-alternate-app-icons",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "NewYear",
+            "ios": "./assets/images/icon-newyear.png",
+            "android": {
+              "foregroundImage": "./assets/images/icon-newyear.png",
+              "backgroundColor": "#F7C6DA"
+            }
+          }
+        ]
       ]
     ],
     "experiments": {

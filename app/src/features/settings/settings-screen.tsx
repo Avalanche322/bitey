@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth/provider';
 import { SERVER_URL } from '@/features/auth/storage';
 import { useDraft } from '@/shared/lib/draft';
 import { GoalForm } from './goal-form';
+import { IconPicker } from './icon-picker';
 import { ProfileForm } from './profile-form';
 import { useSync } from '@/features/sync/provider';
 import { Button, Card, Label, Screen, SectionHeader, Segmented } from '@/shared/ui/kit';
@@ -65,6 +66,8 @@ export default function Settings() {
 
       <SectionHeader>{ss.theme}</SectionHeader>
       <Segmented value={theme} options={THEMES.map((value) => ({ value, label: s.theme[value] }))} onChange={chooseTheme} />
+
+      <IconPicker />
 
       <SectionHeader>{ss.account}</SectionHeader>
       {auth.status === 'local' ? (

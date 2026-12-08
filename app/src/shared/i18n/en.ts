@@ -276,6 +276,8 @@ export const en: Strings = {
     syncError: 'Sync error',
     rejected: (n) => `${n} changes were rejected by the server`,
     theme: 'Theme',
+    icon: 'App icon',
+    icons: { default: 'Default', newYear: 'New Year' },
     language: 'Language',
     account: 'Account',
     signedInAs: (name) => `Signed in as ${name}`,

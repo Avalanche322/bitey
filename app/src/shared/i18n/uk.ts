@@ -280,6 +280,8 @@ export const uk = {
     syncError: 'Помилка синхронізації',
     rejected: (n: number) => `${n} змін не прийнято сервером`,
     theme: 'Тема',
+    icon: 'Іконка',
+    icons: { default: 'Звичайна', newYear: 'Новорічна' },
     language: 'Мова',
     account: 'Акаунт',
     signedInAs: (name: string) => `Ви увійшли як ${name}`,
