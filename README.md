@@ -64,7 +64,7 @@ With a server, the phone still writes to its own SQLite first, so logging never 
 | | Online (home server reachable) | Offline (no server, internet available) | No network at all |
 |---|---|---|---|
 | Diary, goals, own and shared foods | ✓, synced | ✓, synced later | ✓, synced later |
-| Chat message («2 яйця і сирник», «кави було 200 мл») | Local LLM on the server (qwen3:4b via Ollama): food or a change to the diary | Rule-based parser on the phone, food only | Rule-based parser on the phone, food only |
+| Chat message (“2 eggs and a cheesecake”, “the coffee was 200 ml”) | Local LLM on the server (qwen3:4b via Ollama): food or a change to the diary | Rule-based parser on the phone, food only | Rule-based parser on the phone, food only |
 | Voice (**Dictate**) | Whisper on the server | — (the iOS keyboard's own dictation still works) | — (the iOS keyboard's own dictation still works) |
 | Open Food Facts search and barcode | Through the server, cached and shared | Directly from the phone, same rules and limits | — (own foods only) |
 | **Search the web** (web search) | ✓ (SearXNG on the server) | — | — |
@@ -79,12 +79,12 @@ With the server, the model first decides what a message asks for, then reads wha
 
 | Message | What happens |
 |---|---|
-| «на обід борщ і хліб» | Food to log: products, amounts and calories, saved on **Log**. |
-| «ні, яєць було два», «кава була 200 мл» | Another amount for an entry of the day. |
-| «перенеси яблуко на перекус» | The entry moves to another meal. |
-| «прибери банан з перекусу», «видали все з обіду» | One entry, or a whole meal, is removed (tap an entry to keep it). |
-| «створи продукт хумус, 166 ккал, білки 8, жири 10, вуглеводи 14» | A new product, values per 100 g. |
-| «нова страва омлет: три яйця, молоко 50 мл» | A new dish from my products; the missing ones are listed. |
+| “borscht and bread for lunch” | Food to log: products, amounts and calories, saved on **Log**. |
+| “no, there were two eggs”, “the coffee was 200 ml” | Another amount for an entry of the day. |
+| “move the apple to snacks” | The entry moves to another meal. |
+| “remove the banana from snacks”, “delete all of lunch” | One entry, or a whole meal, is removed (tap an entry to keep it). |
+| “new product hummus, 166 kcal, protein 8, fat 10, carbs 14” | A new product, values per 100 g. |
+| “new dish omelette: three eggs, milk 50 ml” | A new dish from my products; the missing ones are listed. |
 
 Everything but logging food shows a card first and changes nothing until it is confirmed. The model only names an entry of the day the phone sent, and the phone checks the rest: the food must be in the message, the amount believable, the products mine. Without the server the chat only logs food. Food takes about 20–40 s (two steps), a change 10–20 s; the first message after a long pause can take a minute while the model reads its prompt.
 
