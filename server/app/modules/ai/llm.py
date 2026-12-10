@@ -72,6 +72,17 @@ SCHEMA: dict[str, Any] = {
     "required": ["items"],
 }
 
+# Asked again only when a phrase came back with no foods. The model sometimes closes the list at
+# once: «на вечерю буріто», «шаурма», «two eggs and a banana» came back empty (2026-12-10), and
+# the chat could only say it did not understand. Not asked first: with it, «яєчня: півтора яйця,
+# ковбаса 25 грам» became яєчня instead of its parts.
+AT_LEAST_ONE: dict[str, Any] = {
+    **SCHEMA,
+    "properties": {"items": {**SCHEMA["properties"]["items"], "minItems": 1}},
+}
+# What a phrase's answer depends on (its version): both schemas.
+PARSE_SCHEMAS = {"items": SCHEMA, "if_empty": AT_LEAST_ONE}
+
 # Rules come from the Phase 6 benchmark: each line fixes a mistake the models made.
 SYSTEM = """You split a Ukrainian food diary phrase into foods. Reply with JSON only.
 - items: one per food. Whatever comes after «з», «із», «зі» is a separate food: «кава з молоком» → кава, молоко; «тости з маслом» → тост, масло; «канапка з сиром» → канапка, сир. But a food with its describing words is one: «йогурт грецький», «хліб житній», «куряча грудка», «сир кисломолочний». Words naming the meal («на обід», «снідала», «перекус») are not foods. A dish described by what it was made of is not a food itself, only its parts are: «яєчня: півтора яйця, ковбаса 25 грам» → яйце, ковбаса (no яєчня). Each food once: one item per food that was said.
@@ -141,12 +152,19 @@ class LlmClient:
         self._settings = settings
         self._http = httpx.Client(timeout=settings.llm_timeout_s, transport=transport)
 
-    def version(self, system: str = SYSTEM, schema: dict[str, Any] = SCHEMA) -> str:
+    def version(self, system: str = SYSTEM, schema: dict[str, Any] = PARSE_SCHEMAS) -> str:
         """The prompt's version (app/modules/ai/version.py); phrase parsing by default."""
         return prompt_version(self._settings.llm_model, system, schema)
 
+    def foods(self, user: str) -> dict[str, Any]:
+        """The foods of a phrase (`user`: «Фраза: …»), asked again when none came back."""
+        answer = self.chat_json(SYSTEM, user, SCHEMA)
+        if not answer.get("items"):
+            answer = self.chat_json(SYSTEM, user, AT_LEAST_ONE)
+        return answer
+
     def parse(self, text: str) -> list[ParsedItem]:
-        answer = self.chat_json(SYSTEM, f"Фраза: {normalize(text)}", SCHEMA)
+        answer = self.foods(f"Фраза: {normalize(text)}")
         try:
             return merge_stray_units(_Answer.model_validate(answer).items)
         except ValidationError as exc:

@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.modules.ai.errors import AiUnavailable
 from app.modules.ai.llm import (
+    AT_LEAST_ONE,
     MAX_GRAMS_EACH,
     SCHEMA,
     SYSTEM,
@@ -389,12 +390,13 @@ def _step(llm: LlmClient, task: str, said: str, entries: list[str]) -> dict[str,
             _steps(entries)[task],
             num_predict=120,
         )
-    foods = task == "продукти"  # the only answer that can be long
+    if task == "продукти":
+        return llm.foods(_user(task, said, entries))  # exactly as /parse asks
     return llm.chat_json(
         SYSTEM,
         _user(task, said, entries),
         _steps(entries)[task],
-        num_predict=800 if foods else 120,
+        num_predict=120,
     )
 
 
@@ -450,4 +452,7 @@ def decide(llm: LlmClient, text: str, entries: list[str] | None = None) -> Decis
 
 
 def version(llm: LlmClient) -> str:
-    return llm.version(SYSTEM, {"first": FIRST_SYSTEM, "tasks": TASKS, "steps": _steps([])})
+    return llm.version(
+        SYSTEM,
+        {"first": FIRST_SYSTEM, "tasks": TASKS, "steps": _steps([]), "if_empty": AT_LEAST_ONE},
+    )

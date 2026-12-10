@@ -111,6 +111,31 @@ def test_parse_gives_a_stray_portion_to_the_food_before_it(client, models):
     ]
 
 
+def test_parse_asks_again_for_at_least_one_food_only_when_none_came_back(client, models):
+    shawarma = {"food": "шаурма", "qty": None, "unit": None, "portion": None, "grams_each": 300}
+    route = models.post(CHAT_URL).mock(
+        side_effect=[
+            httpx.Response(200, json={"message": {"content": json.dumps({"items": []})}}),
+            httpx.Response(
+                200,
+                json={
+                    "message": {"content": json.dumps({"items": [shawarma]}, ensure_ascii=False)}
+                },
+            ),
+        ]
+    )
+    assert client.post("/api/v1/parse", json={"text": "шаурма"}).json()["items"] == [shawarma]
+    sent = [json.loads(c.request.content)["format"]["properties"]["items"] for c in route.calls]
+    assert ["minItems" in s for s in sent] == [False, True]
+
+
+def test_parse_asks_once_when_foods_came_back(client, models):
+    egg = {"food": "яйце", "qty": 2, "unit": "pcs", "portion": None, "grams_each": 55}
+    route = _llm_answers(models, {"items": [egg]})
+    assert client.post("/api/v1/parse", json={"text": "два яйця"}).json()["items"] == [egg]
+    assert route.call_count == 1
+
+
 def test_parse_answers_503_when_ollama_is_down(client, models):
     models.post(CHAT_URL).mock(side_effect=httpx.ConnectError("refused"))
     assert client.post("/api/v1/parse", json={"text": "два яйця"}).status_code == 503

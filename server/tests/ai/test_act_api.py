@@ -67,6 +67,22 @@ def test_act_logs_food_with_the_meal_the_model_heard(client, models):
     assert first["options"]["num_predict"] < 800  # the first answer is short
 
 
+def test_act_asks_again_for_at_least_one_food_when_none_came_back(client, models):
+    burrito = {"food": "буріто", "qty": None, "unit": None, "portion": None, "grams_each": 250}
+    route = _answers(
+        models,
+        {"action": "add_food", "meal": "вечеря"},
+        {"items": []},
+        {"items": [burrito]},
+    )
+    got = client.post("/api/v1/act", json={"text": "На вечерю буріто"}).json()
+    assert (got["meal"], got["items"]) == ("dinner", [burrito])
+    first, again = _bodies(route)[1:]
+    assert again["messages"] == first["messages"]
+    assert "minItems" not in first["format"]["properties"]["items"]
+    assert again["format"]["properties"]["items"]["minItems"] == 1
+
+
 def test_act_merges_a_stray_unit_into_the_food_before_it(client, models):
     yogurt = {"food": "йогурт", "qty": None, "unit": None, "portion": None, "grams_each": None}
     gram = {"food": "грам", "qty": 150, "unit": "g", "portion": None, "grams_each": None}
@@ -194,7 +210,11 @@ def test_act_repeats_into_the_same_meal_from_yesterday_by_default(client, models
 
 
 def test_other_actions_repeat_nothing(client, models):
-    _answers(models, {"action": "add_food", "meal": None}, {"items": []})
+    _answers(
+        models,
+        {"action": "add_food", "meal": None},
+        {"items": [{"food": "яйце", "qty": 2, "unit": "pcs", "portion": None, "grams_each": 55}]},
+    )
     got = client.post("/api/v1/act", json={"text": "два яйця"}).json()
     assert (got["days_ago"], got["from_meal"], got["changes"]) == (None, None, [])
 
