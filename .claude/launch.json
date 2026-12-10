@@ -15,7 +15,7 @@
       "runtimeExecutable": "/bin/zsh",
       "runtimeArgs": [
         "-c",
-        "cd app && eval \"$(fnm env --shell zsh)\" && fnm use 24 >/dev/null && EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001 CI=1 npx expo start --web --clear --port 8082"
+        "cd app && eval \"$(fnm env --shell zsh)\" && fnm use 24 >/dev/null && trap 'rm -f .env.development.local' EXIT INT TERM && printf 'EXPO_PUBLIC_SERVER_URL=http://127.0.0.1:8001\\n' > .env.development.local && CI=1 npx expo start --web --clear --port 8082"
       ],
       "port": 8082
     }
