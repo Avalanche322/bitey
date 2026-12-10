@@ -144,6 +144,8 @@ export interface DraftItem {
   key: string; // UI identity
   food: Food;
   grams: number;
+  /** A dish made another way this time: what it was made of (dish-variant.ts). */
+  parts?: string | null;
 }
 
 export function logEntryDraft(item: DraftItem, day: string, meal: Meal, source: LogSource) {
@@ -161,6 +163,7 @@ export function logEntryDraft(item: DraftItem, day: string, meal: Meal, source: 
     carbs: n.carbs,
     fiber: n.fiber,
     source,
+    parts: item.parts ?? null,
   };
 }
 

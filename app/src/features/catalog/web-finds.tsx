@@ -49,7 +49,7 @@ const scanTargets = new Map<string, (food: Food) => void>();
 
 export const webSearchTarget = (key: string) => scanTargets.get(key);
 
-/** Instead of the scanner: look the barcode up on the web (`onSaved`: the scan's target). */
+/** Instead of the scanner: look the product up on the web by its name on the pack (`onSaved`: the scan's target). */
 export function searchBarcodeOnWeb(barcode: string, onSaved?: (food: Food) => void) {
   const key = newId();
   if (onSaved) scanTargets.set(key, onSaved);

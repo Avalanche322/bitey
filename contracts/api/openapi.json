@@ -3487,6 +3487,18 @@
             ],
             "title": "Source",
             "default": "manual"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
           }
         },
         "additionalProperties": false,
@@ -3627,6 +3639,18 @@
             ],
             "title": "Source",
             "default": "manual"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
           }
         },
         "additionalProperties": false,
@@ -3796,6 +3820,17 @@
               }
             ],
             "title": "Source"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
           },
           "updated_at": {
             "anyOf": [

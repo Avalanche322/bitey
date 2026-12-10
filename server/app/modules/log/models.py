@@ -46,6 +46,9 @@ class LogEntry(SyncMixin, Base):
     carbs: Mapped[float] = mapped_column(Float)
     fiber: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(Text, default="manual")
+    # A dish made another way this time: its parts as eaten, a JSON snapshot like the values
+    # (schemas.EntryParts), so the entry can be changed again later. Null for anything else.
+    parts: Mapped[str | None] = mapped_column(Text)
 
 
 class Goal(SyncMixin, Base):

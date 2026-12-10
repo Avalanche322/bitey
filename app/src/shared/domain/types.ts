@@ -91,6 +91,8 @@ export interface LogEntry extends SyncFields {
   carbs: number;
   fiber: number | null;
   source: LogSource;
+  /** A dish made another way this time: what it was made of, JSON of `EntryParts` (dish-variant.ts). */
+  parts: string | null;
 }
 
 export interface Goal extends SyncFields {

@@ -23,7 +23,7 @@ import { INPUT_BAR_HEIGHT, InputBar, inputBarBottom, useKeyboardHeight } from '.
 import { MealList } from './meal-list';
 import { headerHeight, SideMenu } from './side-menu';
 import { useData } from '@/shared/db/hooks';
-import { Backdrop, Card } from '@/shared/ui/kit';
+import { Backdrop, Card, KEYBOARD_DISMISS } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
 import { useStrings } from '@/shared/i18n';
 
@@ -127,7 +127,8 @@ export default function Home() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, { paddingBottom: INPUT_BAR_HEIGHT + 48 }]}
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={KEYBOARD_DISMISS}>
         {status === 'expired' ? <SessionExpired /> : null}
         <Calendar day={day} today={today} onChange={setDay} />
         <Card style={styles.card}>

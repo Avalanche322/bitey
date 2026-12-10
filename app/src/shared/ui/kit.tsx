@@ -1,7 +1,10 @@
 /** Small set of shared building blocks, so screens stay short and consistent. */
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
+  InputAccessoryView,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,12 +19,52 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from './icon';
 import { TOUCH, useTheme } from './theme';
+import { useStrings } from '@/shared/i18n';
+
+/**
+ * Scrolling down takes the keyboard away with the finger, as in Messages (iOS); elsewhere it
+ * goes once the list is dragged. For every scrolling screen with a field.
+ */
+export const KEYBOARD_DISMISS = Platform.OS === 'ios' ? 'interactive' : 'on-drag';
+
+/** The number keyboards of iOS have no Return key: a bar above them with «Готово» (`DoneBar`). */
+const NUMBER_KEYBOARDS = new Set(['decimal-pad', 'number-pad', 'numeric', 'phone-pad']);
+
+/** Whether a field with this keyboard needs `DoneBar` (iOS number keyboards). */
+export const needsDoneBar = (keyboardType: string | undefined) => Platform.OS === 'ios' && NUMBER_KEYBOARDS.has(keyboardType ?? '');
+
+/**
+ * The bar above an iOS number keyboard, rendered next to its field (`inputAccessoryViewID` = `id`).
+ * Next to the field, not once for the app: a screen shown as a modal is a window of its own.
+ */
+export function DoneBar({ id }: { id: string }) {
+  const t = useTheme();
+  const s = useStrings();
+  if (Platform.OS !== 'ios') return null;
+  return (
+    <InputAccessoryView nativeID={id} backgroundColor={t.card}>
+      <View style={[styles.doneBar, { borderTopColor: t.border }]}>
+        <Pressable
+          onPress={() => Keyboard.dismiss()}
+          accessibilityRole="button"
+          hitSlop={8}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 16 })}>
+          <Text style={{ color: t.accent, fontSize: 17, fontWeight: '600' }}>{s.input.done}</Text>
+        </Pressable>
+      </View>
+    </InputAccessoryView>
+  );
+}
 
 export function Screen({ children, scroll = true, edges }: { children: ReactNode; scroll?: boolean; edges?: ('top' | 'bottom')[] }) {
   const t = useTheme();
   const body = scroll ? (
     // "automatic": content starts below a (translucent) navigation header instead of under it.
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+    <ScrollView
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={KEYBOARD_DISMISS}
+      contentInsetAdjustmentBehavior="automatic">
       {children}
     </ScrollView>
   ) : (
@@ -156,14 +199,20 @@ export function IconButton({
 
 export function Field({ label, style, ...input }: TextInputProps & { label?: string; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
+  const barId = `done-${useId()}`;
+  const bar = needsDoneBar(input.keyboardType);
   return (
     <View style={[{ gap: 4 }, style]}>
       {label ? <Text style={{ color: t.muted, fontSize: 13 }}>{label}</Text> : null}
       <TextInput
         placeholderTextColor={t.muted}
+        // Return hides the keyboard of a one-line field; say so, unless the field does more.
+        returnKeyType={input.multiline ? undefined : 'done'}
+        inputAccessoryViewID={bar ? barId : undefined}
         {...input}
         style={[styles.input, { color: t.text, backgroundColor: t.card, borderColor: t.border }]}
       />
+      {bar ? <DoneBar id={barId} /> : null}
     </View>
   );
 }
@@ -329,6 +378,7 @@ const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12, paddingBottom: 48 },
   card: { borderRadius: 14, padding: 14, gap: 10 },
   title: { fontSize: 28, fontWeight: '700' },
+  doneBar: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   button: { minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   iconButton: { borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },

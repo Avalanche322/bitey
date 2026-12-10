@@ -77,6 +77,7 @@ describe('totals', () => {
     carbs: 1,
     fiber: null,
     source: 'manual',
+    parts: null,
   });
   it('skips deleted entries', () => {
     expect(totals([entry(100), entry(250), entry(999, '2026-12-04T10:00:00Z')]).kcal).toBe(350);

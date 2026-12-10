@@ -4,7 +4,11 @@ from datetime import date
 from typing import Literal
 
 from pydantic import (
+    BaseModel,
+    ConfigDict,
     Field,
+    ValidationError,
+    field_validator,
 )
 
 from app.core.schemas import Fields, NonNegative, Positive, Schemas
@@ -15,6 +19,29 @@ LogSource = Literal["manual", "barcode", "repeat", "voice"]
 Sex = Literal["male", "female"]
 Activity = Literal["sedentary", "light", "moderate", "active", "very_active"]
 WeightGoal = Literal["lose", "maintain", "gain"]
+
+
+class EntryPart(BaseModel):
+    """One product of a dish as eaten, with its values then (the product may change later)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str | None = Field(default=None, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    grams: float = Field(gt=0, le=10_000)
+    kcal_100g: float = Field(ge=0, le=1000)
+    protein_100g: float = Field(ge=0, le=100)
+    fat_100g: float = Field(ge=0, le=100)
+    carbs_100g: float = Field(ge=0, le=100)
+
+
+class EntryParts(BaseModel):
+    """What a dish logged once was made of; `cooked_weight_g`: the cooked dish, if weighed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[EntryPart] = Field(min_length=1, max_length=50)
+    cooked_weight_g: float | None = Field(default=None, gt=0, le=50_000)
 
 
 class LogEntryFields(ExactlyOneTarget):
@@ -28,6 +55,18 @@ class LogEntryFields(ExactlyOneTarget):
     carbs: float = NonNegative
     fiber: float | None = Field(default=None, ge=0)
     source: LogSource = "manual"
+    # JSON text of EntryParts, kept as the phone wrote it (the phone stores it as text too).
+    parts: str | None = Field(default=None, max_length=20_000)
+
+    @field_validator("parts")
+    @classmethod
+    def _parts_shape(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                EntryParts.model_validate_json(value)
+            except ValidationError as exc:
+                raise ValueError(f"parts: {exc.errors()[0]['msg']}") from exc
+        return value
 
 
 class GoalFields(Fields):

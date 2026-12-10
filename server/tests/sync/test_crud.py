@@ -1,5 +1,8 @@
+import json
 import uuid
 from datetime import UTC, datetime
+
+import pytest
 
 
 def test_create_get_list_product(client, product):
@@ -170,3 +173,48 @@ def test_recipe_cooked_weight_and_ingredient_grams_are_positive(client, product)
     item = {"recipe_id": recipe["id"], "product_id": product["id"], "grams": 0}
     assert client.post("/api/v1/recipe-items", json=item).status_code == 422
     assert client.post("/api/v1/recipe-items", json=item | {"grams": 60}).status_code == 201
+
+
+def test_log_entry_keeps_the_parts_of_a_dish_made_another_way(client, product):
+    """A dish logged once with other ingredients keeps them, as JSON text, to change later."""
+    parts = json.dumps(
+        {
+            "items": [
+                {
+                    "product_id": product["id"],
+                    "name": "Вівсянка",
+                    "grams": 60,
+                    "kcal_100g": 370,
+                    "protein_100g": 13,
+                    "fat_100g": 7,
+                    "carbs_100g": 60,
+                }
+            ],
+            "cooked_weight_g": 200,
+        },
+        ensure_ascii=False,
+    )
+    resp = client.post(
+        "/api/v1/log-entries", json={**_log_entry(product["id"], "2026-12-10"), "parts": parts}
+    )
+    assert resp.status_code == 201, resp.text
+    assert json.loads(resp.json()["parts"])["cooked_weight_g"] == 200
+    plain = client.post("/api/v1/log-entries", json=_log_entry(product["id"], "2026-12-10"))
+    assert plain.json()["parts"] is None
+
+
+_ZERO = {"name": "x", "grams": 5, "kcal_100g": 1, "protein_100g": 0, "fat_100g": 0, "carbs_100g": 0}
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        "не json",
+        '{"items": []}',
+        json.dumps({"items": [{**_ZERO, "grams": -5}]}),
+        json.dumps({"items": [_ZERO], "extra": 1}),
+    ],
+)
+def test_log_entry_rejects_parts_of_another_shape(client, product, parts):
+    body = {**_log_entry(product["id"], "2026-12-10"), "parts": parts}
+    assert client.post("/api/v1/log-entries", json=body).status_code == 422

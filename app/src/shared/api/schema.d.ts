@@ -801,6 +801,8 @@ export interface components {
              * @enum {string}
              */
             source: "manual" | "barcode" | "repeat" | "voice";
+            /** Parts */
+            parts?: string | null;
         };
         /** LogEntryRead */
         LogEntryRead: {
@@ -857,6 +859,8 @@ export interface components {
              * @enum {string}
              */
             source: "manual" | "barcode" | "repeat" | "voice";
+            /** Parts */
+            parts?: string | null;
         };
         /** LogEntryUpdate */
         LogEntryUpdate: {
@@ -884,6 +888,8 @@ export interface components {
             fiber?: number | null;
             /** Source */
             source?: ("manual" | "barcode" | "repeat" | "voice") | null;
+            /** Parts */
+            parts?: string | null;
             /** Updated At */
             updated_at?: string | null;
         };

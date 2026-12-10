@@ -62,7 +62,7 @@ export default function Scanner() {
         notFound ? s.scanner.notInOff(code) : (e as Error).message,
         [
           ...(notFound && api
-            ? [{ text: s.common.searchWeb, onPress: () => searchBarcodeOnWeb(code, target ? (food) => target({ food }) : undefined) }]
+            ? [{ text: s.scanner.searchByName, onPress: () => searchBarcodeOnWeb(code, target ? (food) => target({ food }) : undefined) }]
             : []),
           { text: s.common.createManually, onPress: () => router.replace({ pathname: '/product', params: { barcode: code, add: '1' } }) },
           { text: s.scanner.again, style: 'cancel', onPress: () => ((handled.current = false), setBusy(false)) },

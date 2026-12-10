@@ -133,6 +133,10 @@ CREATE TABLE recipe_items (${SYNC},
   grams REAL NOT NULL);
 CREATE INDEX ix_recipe_items_recipe_id ON recipe_items (recipe_id);
 `,
+  // 9: a dish logged once with other ingredients keeps them (server migration 0015), as JSON.
+  `
+ALTER TABLE log_entries ADD COLUMN parts TEXT;
+`,
 ];
 
 export async function migrate(db: Db): Promise<void> {

@@ -1,6 +1,8 @@
 /**
  * «Додати»: pick a product or a dish (recent, mine, Open Food Facts, the web), then say how
  * much was really eaten, in grams or pieces. Values per 100 g stay as on the pack; the entry is scaled.
+ * A dish of mine can be made another way this time (dish-variant.ts): logged once, or saved as a
+ * new dish; the dish itself stays as it is.
  * The other way to add is the chat (text or voice) on the main screen.
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -21,9 +23,11 @@ import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { useData, useDb } from '@/shared/db/hooks';
 import { goBack } from '@/shared/lib/nav';
 import { adoptCatalog } from './save-food';
+import { cookedFor, dishParts, logDishOnce, sameAs, saveDishVariant, variantPer100, type DishParts } from './dish-variant';
+import { Ingredients, type IngredientForm } from './ingredients';
 import { useSync } from '@/features/sync/provider';
-import { grams, kcal, mealLabel } from '@/shared/ui/format';
-import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Separator } from '@/shared/ui/kit';
+import { grams, kcal, mealLabel, numberText, parseNumber } from '@/shared/ui/format';
+import { Button, Card, Field, Label, Row, Screen, SectionHeader, Segmented, Separator } from '@/shared/ui/kit';
 import { useTheme } from '@/shared/ui/theme';
 import { useStrings } from '@/shared/i18n';
 
@@ -193,13 +197,58 @@ function Amount({
   const { food } = picked;
   // Last time's amount, else 100 g; the field is selected to retype, or switch to pieces.
   const [g, setG] = useState<number | null>(picked.grams || 100);
-  const n = g && g > 0 ? rounded(forGrams(food.per100, g)) : null;
-  const p = food.per100;
+  // A dish of mine as stored, and its ingredients as made this time (null: as it is).
+  const [base, setBase] = useState<DishParts | null>(null);
+  const [items, setItems] = useState<IngredientForm[] | null>(null);
+  const [cooked, setCooked] = useState('');
+  const [newName, setNewName] = useState('');
+  useEffect(() => {
+    if (food.kind !== 'recipe' || picked.catalog) return;
+    let live = true;
+    void dishParts(db, food.id).then((d) => live && setBase(d));
+    return () => {
+      live = false;
+    };
+  }, [db, food.kind, food.id, picked.catalog]);
+  const cookedG = (() => {
+    const v = parseNumber(cooked);
+    return v !== null && v > 0 ? v : null;
+  })();
+  const changed = base && items && !sameAs(base, items, cookedG) ? items : null;
+  const variant = changed ? variantPer100(changed, cookedG) : null;
+  const p = variant ?? food.per100;
+  const n = g && g > 0 && (!changed || variant) ? rounded(forGrams(p, g)) : null;
   const [saving, setSaving] = useState(false);
+  const made = changed && g ? { dish: food, items: changed, cooked: cookedG, grams: g, day, meal } : null;
+  const nameOk = newName.trim() !== '' && newName.trim().toLocaleLowerCase('uk') !== food.name.toLocaleLowerCase('uk');
+
+  const changeItems = (next: IngredientForm[]) => {
+    setItems(next);
+    const c = base ? cookedFor(base, next) : null;
+    if (c) setCooked(numberText(c));
+  };
+  const startChange = () => {
+    if (!base) return;
+    setItems(base.items);
+    setCooked(base.cooked ? numberText(base.cooked) : '');
+    setNewName('');
+  };
+
+  const saveNew = async () => {
+    if (!made || !nameOk || saving) return;
+    setSaving(true);
+    await saveDishVariant(db, made, newName.trim(), base?.piece ?? null);
+    goBack('/');
+  };
 
   const log = async () => {
     if (!g || g <= 0 || saving) return;
     setSaving(true);
+    if (made) {
+      await logDishOnce(db, made, s.dishVariant.onceName(food.name));
+      goBack('/');
+      return;
+    }
     const real = picked.catalog ? await adoptCatalog(db, picked.catalog, food.id, said) : food;
     await logItems(db, [{ key: newId(), food: real, grams: g }], day, meal, 'manual');
     goBack('/');
@@ -225,8 +274,34 @@ function Amount({
         <Text style={{ color: t.text, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{n ? `${kcal(n.kcal)} ${s.u.kcal}` : '—'}</Text>
         <Text style={{ color: t.muted, fontSize: 15 }}>{n ? s.macros(grams(n.protein), grams(n.fat), grams(n.carbs)) : s.common.enterAmount}</Text>
       </Card>
+      {base?.items.length && !items ? <Button title={s.dishVariant.change} kind="plain" onPress={startChange} /> : null}
+      {items ? (
+        <>
+          <SectionHeader right={<Button title={s.dishVariant.reset} kind="plain" onPress={() => setItems(null)} />}>
+            {s.dishVariant.title}
+          </SectionHeader>
+          <Ingredients items={items} onChange={changeItems} />
+          <Card>
+            <Field
+              label={s.recipe.cookedWeight}
+              value={cooked}
+              onChangeText={setCooked}
+              keyboardType="decimal-pad"
+              placeholder={numberText(Math.round(items.reduce((sum, i) => sum + i.grams, 0)))}
+            />
+            <Label muted>{s.dishVariant.mainStays}</Label>
+          </Card>
+        </>
+      ) : null}
       <Segmented value={meal} options={MEALS.map((m) => ({ value: m, label: mealLabel(m) }))} onChange={onMeal} />
-      <Button title={s.common.log} onPress={log} disabled={!n || saving} />
+      <Button title={made ? s.dishVariant.logOnce : s.common.log} onPress={log} disabled={!n || saving} />
+      {made ? (
+        <Card>
+          <Field label={s.dishVariant.newName} value={newName} onChangeText={setNewName} placeholder={s.dishVariant.newNameHint(food.name)} />
+          {newName.trim() && !nameOk ? <Label muted>{s.dishVariant.sameName}</Label> : null}
+          <Button title={s.dishVariant.saveNew} kind="secondary" onPress={saveNew} disabled={!n || !nameOk || saving} />
+        </Card>
+      ) : null}
       <Button title={s.add.otherProduct} kind="plain" onPress={onBack} />
     </>
   );

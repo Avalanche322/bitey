@@ -26,7 +26,7 @@ import { checkWebFind, WebResults } from '@/features/catalog/web-finds';
 import { choose } from '@/shared/ui/choose';
 import { grams, kcal, mealLabel, parseNumber } from '@/shared/ui/format';
 import { Icon } from '@/shared/ui/icon';
-import { Button } from '@/shared/ui/kit';
+import { Button, KEYBOARD_DISMISS } from '@/shared/ui/kit';
 import { TOUCH, useScheme, useTheme } from '@/shared/ui/theme';
 
 import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
@@ -377,6 +377,7 @@ export function ChatPanel({
           ref={scroll}
           contentContainerStyle={[styles.messages, { paddingBottom: footer + 4 }]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={KEYBOARD_DISMISS}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
           {chat.messages.length ? (
             chat.messages.map((m) => <MessageView key={m.id} chat={chat} m={m} onEdit={onEdit} />)

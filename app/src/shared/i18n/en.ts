@@ -147,7 +147,10 @@ export const en: Strings = {
     fromWeb: 'From the web — check against the label before saving:',
     findHint: 'Opens the product form filled from this page',
     nothing: 'Nothing found on the web',
-    barcodeSearching: (code) => `Barcode ${code} is not in Open Food Facts. Searching the web for pages with it.`,
+    barcodeByName: (code) =>
+      `Barcode ${code} is not in Open Food Facts, so the product's name is not known. Type it from the pack and I'll search the web for it.`,
+    packName: 'Name on the pack',
+    packNameHint: 'E.g. «Danone yogurt 2.5%»',
   },
   catalog: {
     countries: {
@@ -176,7 +179,8 @@ export const en: Strings = {
   scanner: {
     notFound: 'Product not found',
     failed: 'Could not look up the product',
-    notInOff: (code) => `Barcode ${code} is not in Open Food Facts. You can search the web for pages with it.`,
+    notInOff: (code) => `Barcode ${code} is not in Open Food Facts. You can search the web by the name on the pack.`,
+    searchByName: 'Search by name',
     again: 'Scan again',
     cameraNeeded: 'Camera access is needed to read barcodes.',
     allowCamera: 'Allow camera',
@@ -207,6 +211,23 @@ export const en: Strings = {
     pieceWeight: '1 piece weighs, g',
     example: 'for example, 40',
     piece: 'pc',
+  },
+  dishVariant: {
+    change: 'Change what is in it this time',
+    title: 'In it this time',
+    reset: 'As it was',
+    mainStays: 'The dish itself stays as it is.',
+    logOnce: 'Log just this time',
+    onceName: (name) => `${name} (changed)`,
+    newName: 'Or save it as a new dish',
+    newNameHint: (name) => `E.g. «${name} with cheese»`,
+    sameName: 'The name must differ from the dish',
+    saveNew: 'Save as a new dish and log it',
+    changeEntry: 'Change what is in this entry',
+    entryTitle: 'In this entry',
+    saveEntryAsDish: 'Save as a new dish',
+    noParts: 'This dish has no ingredients, only values per 100 g',
+    productsGone: 'Some of these products are no longer in the catalog, so a new dish can’t be made of them. The entry can still be saved.',
   },
   entry: { deleteEntry: 'Delete entry' },
   product: {
