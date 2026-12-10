@@ -1,8 +1,10 @@
 /**
  * The add chat: the user describes food in words, the app answers with what it understood
- * (my foods, grams, kcal) and logs it once confirmed. The server's LLM splits the phrase into
- * foods; the app's own parser only steps in when the server can't be reached (see `split`). Speech goes
- * to the server's Whisper first and then the same way as typed text.
+ * (my foods, grams, kcal) and logs it once confirmed. With a server its LLM reads the whole
+ * message and decides what it asks for (`/act`, see act.ts): log food, change or remove a logged
+ * entry, create a product or a dish. Without one, or when it can't be reached, the phone's own
+ * rules only log food (`sendLocally`). Speech goes to the server's Whisper first and then the
+ * same way as typed text.
  *
  * The conversation is the user's history: it stays when the chat is closed and when the app
  * restarts (kept in the local `meta` table, wiped with the rest on sign-out), until «Видалити».
@@ -12,15 +14,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { searchCatalog, serverUnreachable } from '@/shared/api/catalog';
 import type { CatalogProduct } from '@/shared/api/client';
 import { forGrams, sum } from '@/shared/domain/calc';
+import { applyChange, planAction, type Change, type Plan } from './act';
 import { mealForTime } from '@/shared/domain/dates';
 import { amountInGrams, mealFromText, parsePhrase, type PhraseItem } from '@/shared/domain/parse';
 import type { LogSource, Meal } from '@/shared/domain/types';
-import { foodById, logItems, searchMine, type Food } from '@/shared/db/queries';
+import { entriesForDay, foodById, logItems, searchMine, type Food } from '@/shared/db/queries';
 import { getMeta, setMeta } from '@/shared/db/repo';
 import { newId } from '@/shared/db/ids';
 import { useDraft } from '@/shared/lib/draft';
 import { useDb } from '@/shared/db/hooks';
-import { amountFor, fromServer, resolveItems } from './phrase';
+import { amountFor, resolveItems } from './phrase';
 import { adoptCatalog } from '@/features/foods/save-food';
 import { useSync } from '@/features/sync/provider';
 import { kcal, mealLabel } from '@/shared/ui/format';
@@ -47,6 +50,16 @@ export type Message =
   /** The server is working on it («Розбираю…»); replaced by the answer. */
   | { id: string; from: 'bot'; kind: 'pending'; text: string }
   | { id: string; from: 'bot'; kind: 'items'; meal: Meal; source: LogSource; items: ChatItem[]; saved: boolean }
+  /** A change to confirm: written only on «Так» (`status` done), or left (cancelled). */
+  | {
+      id: string;
+      from: 'bot';
+      kind: 'confirm';
+      change: Change;
+      status: 'ask' | 'done' | 'cancelled' | 'gone';
+      /** Entries of a removal (or a repeat) the user tapped to leave as they are. */
+      keep?: string[];
+    }
   | {
       id: string;
       from: 'bot';
@@ -63,6 +76,7 @@ export type Message =
 
 export type ItemsMessage = Extract<Message, { kind: 'items' }>;
 export type SearchMessage = Extract<Message, { kind: 'search' }>;
+export type ConfirmMessage = Extract<Message, { kind: 'confirm' }>;
 
 export const HISTORY_KEY = 'chat_history';
 /** The newest messages kept; older ones drop off. */
@@ -240,65 +254,117 @@ export function useChat(day: string) {
     return () => setMessages((list) => list.filter((m) => m.id !== id));
   }, []);
 
-  /**
-   * Foods of a phrase, or null after saying why not. The server's LLM splits it; the app's own
-   * parser only when the server can't be reached at all (offline, no session), and it says so:
-   * its guesses on long phrases are worse than the model's. A model that answered with an
-   * error is not replaced by the parser (2026-12-05: waiting for the model is better).
-   */
-  const split = useCallback(
-    async (phrase: string): Promise<PhraseItem[] | null> => {
-      const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
-      if (!phrase) return [];
-      const offline = () => {
-        if (!local) say(strings().chat.parsedLocally);
-        return parsePhrase(phrase);
-      };
-      if (!api) return offline();
-      const done = pending(strings().chat.parsing);
-      try {
-        return fromServer((await api.parse(phrase)).items);
-      } catch (e) {
-        if (serverUnreachable(e)) return offline();
-        say(strings().chat.modelFailed((e as Error).message));
-        return null;
-      } finally {
-        done();
-      }
-    },
-    [api, local, pending],
+  const say = useCallback(
+    (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]),
+    [],
   );
 
+  /** Foods as an items card to check and log; unknown words are looked up right away. */
+  const showFoods = useCallback(
+    async (foods: PhraseItem[], replyMeal: Meal, source: LogSource) => {
+      const resolved = await resolveItems(db, foods);
+      if (!resolved.length) return say(strings().chat.notUnderstood);
+      const replyId = newId();
+      const items: ChatItem[] = resolved.map((r) => ({ key: newId(), ...r }));
+      setMessages((list) => [...list, { id: replyId, from: 'bot', kind: 'items', meal: replyMeal, source, items, saved: false }]);
+      // Mine first, then Open Food Facts.
+      for (const i of items.filter((x) => !x.food)) await search(replyId, i.key, i.item.words);
+    },
+    [db, say, search],
+  );
+
+  /**
+   * Without the server the phone's own rules read the message, and only to log food: the meal
+   * words, then the parser. When there should be a server, it says so: its guesses on long
+   * phrases are worse than the model's.
+   */
+  const sendLocally = useCallback(
+    async (text: string, source: LogSource) => {
+      if (!local) say(strings().chat.parsedLocally);
+      const said = mealFromText(text);
+      if (said.meal) setMeal(said.meal);
+      await showFoods(parsePhrase(said.rest), said.meal ?? meal, source);
+    },
+    [local, meal, say, showFoods],
+  );
+
+  /**
+   * The server's model reads the message with the day's entries and decides. A model that
+   * answered with an error is not replaced by the phone's rules (2026-12-05: waiting for the
+   * model is better); only a server out of reach is.
+   */
   const send = useCallback(
     async (raw: string, source: LogSource = 'manual') => {
       const text = raw.trim();
       if (!text) return;
-      const said = mealFromText(text);
-      const replyMeal = said.meal ?? meal;
-      if (said.meal) setMeal(said.meal);
       setMessages((list) => [...(editing ? withoutExchange(list, editing) : list), { id: newId(), from: 'user', text }]);
       setEditing(null);
-      const foods = await split(said.rest);
-      if (!foods) return;
-      const resolved = await resolveItems(db, foods);
-      if (!resolved.length) {
-        setMessages((list) => [
-          ...list,
-          { id: newId(), from: 'bot', kind: 'text', text: strings().chat.notUnderstood },
-        ]);
+      if (!api) return sendLocally(text, source);
+      const done = pending(strings().chat.parsing);
+      let plan: Plan;
+      try {
+        // The day's entries, also those not synced yet: what a change or a removal may name.
+        const entries = await entriesForDay(db, day);
+        const answer = await api.act(text, entries.map((e) => e.name_snapshot));
+        plan = await planAction(db, answer, entries, text, day);
+      } catch (e) {
+        done();
+        if (serverUnreachable(e)) return sendLocally(text, source);
+        return say(strings().chat.modelFailed((e as Error).message));
+      }
+      done();
+      if (plan.kind === 'refuse') return say(strings().chat.act.refused[plan.why]);
+      if (plan.kind === 'confirm') {
+        const change = plan.change;
+        setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'confirm', change, status: 'ask' }]);
         return;
       }
-      const replyId = newId();
-      const items: ChatItem[] = resolved.map((r) => ({ key: newId(), ...r }));
-      setMessages((list) => [...list, { id: replyId, from: 'bot', kind: 'items', meal: replyMeal, source, items, saved: false }]);
-      // Unknown words: look them up right away, mine first, then Open Food Facts.
-      for (const i of items.filter((x) => !x.food)) await search(replyId, i.key, i.item.words);
+      if (plan.meal) setMeal(plan.meal);
+      await showFoods(plan.foods, plan.meal ?? meal, source);
     },
-    [db, editing, meal, search, split],
+    [api, day, db, editing, meal, pending, say, sendLocally, showFoods],
+  );
+
+  /** «Так» on a change card: it is written now. */
+  const confirm = useCallback(
+    async (m: ConfirmMessage) => {
+      if (m.status !== 'ask') return;
+      // Entries tapped out of a removal or a repeat are left as they are.
+      const c = m.change;
+      const left = (e: { id: string }) => !m.keep?.includes(e.id);
+      const change = c.type === 'remove' ? { ...c, entries: c.entries.filter(left) } : c.type === 'repeat' ? { ...c, entries: c.entries.filter(left) } : c;
+      if ((change.type === 'remove' || change.type === 'repeat') && !change.entries.length) return;
+      const ok = await applyChange(db, change);
+      patch(m.id, (x) => (x.from === 'bot' && x.kind === 'confirm' ? { ...x, status: ok ? 'done' : 'gone' } : x));
+    },
+    [db, patch],
+  );
+
+  /** A removal or a repeat of several entries: tap one to leave it out, again to take it back. */
+  const toggleKeep = useCallback(
+    (m: ConfirmMessage, entryId: string) =>
+      patch(m.id, (x) => {
+        if (x.from !== 'bot' || x.kind !== 'confirm' || x.status !== 'ask') return x;
+        const keep = x.keep ?? [];
+        return { ...x, keep: keep.includes(entryId) ? keep.filter((k) => k !== entryId) : [...keep, entryId] };
+      }),
+    [patch],
+  );
+
+  const cancel = useCallback(
+    (m: ConfirmMessage) =>
+      patch(m.id, (x) => (x.from === 'bot' && x.kind === 'confirm' && x.status === 'ask' ? { ...x, status: 'cancelled' } : x)),
+    [patch],
   );
 
   /** Whether a user message can still be corrected: nothing from its answer is logged yet. */
-  const canEdit = useCallback((id: string) => !exchange(messages, id).some((m) => m.from === 'bot' && m.kind === 'items' && m.saved), [messages]);
+  const canEdit = useCallback(
+    (id: string) =>
+      !exchange(messages, id).some(
+        (m) => m.from === 'bot' && ((m.kind === 'items' && m.saved) || (m.kind === 'confirm' && m.status === 'done')),
+      ),
+    [messages],
+  );
 
   /**
    * A recording (local m4a) as text, or null. The text goes into the input field to check and
@@ -306,7 +372,6 @@ export function useChat(day: string) {
    */
   const transcribe = useCallback(
     async (uri: string): Promise<string | null> => {
-      const say = (text: string) => setMessages((list) => [...list, { id: newId(), from: 'bot', kind: 'text', text }]);
       if (!api) {
         say(strings().chat.voiceNeedsServer);
         return null;
@@ -323,7 +388,7 @@ export function useChat(day: string) {
         done();
       }
     },
-    [api, pending],
+    [api, pending, say],
   );
 
   /** Put `food` in place of an item, keeping the amount the user said. */
@@ -444,7 +509,7 @@ export function useChat(day: string) {
   );
   const remove = useCallback((replyId: string, key: string) => patchItem(replyId, key, () => null), [patchItem]);
 
-  return { messages, arrived, meal, editing, setEditing, canEdit, send, transcribe, search, showOptions, pick, pickCatalog, save, start, clear, setGrams, remove };
+  return { messages, arrived, meal, editing, setEditing, canEdit, send, confirm, cancel, toggleKeep, transcribe, search, showOptions, pick, pickCatalog, save, start, clear, setGrams, remove };
 }
 
 export type Chat = ReturnType<typeof useChat>;

@@ -158,7 +158,7 @@ class LlmClient:
         system: str,
         user: str,
         schema: dict[str, Any],
-        num_ctx: int = 2048,
+        num_ctx: int = 4096,  # one size for every prompt: a new size reloads the model
         num_predict: int = 800,
     ) -> dict[str, Any]:
         """One system + user message; the answer is constrained to `schema` and parsed."""

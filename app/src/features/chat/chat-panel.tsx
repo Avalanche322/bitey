@@ -29,7 +29,8 @@ import { Icon } from '@/shared/ui/icon';
 import { Button, KEYBOARD_DISMISS } from '@/shared/ui/kit';
 import { TOUCH, useScheme, useTheme } from '@/shared/ui/theme';
 
-import { itemsTotal, type Chat, type ChatItem, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
+import { dishValues } from './act';
+import { itemsTotal, type Chat, type ChatItem, type ConfirmMessage, type ItemsMessage, type Message, type SearchMessage } from './use-chat';
 import { useStrings } from '@/shared/i18n';
 
 function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode }) {
@@ -137,6 +138,137 @@ function ItemsCard({ chat, reply }: { chat: Chat; reply: ItemsMessage }) {
         </View>
       ) : (
         <Button title={s.common.log} onPress={() => chat.save(reply)} disabled={!ready} />
+      )}
+    </Bubble>
+  );
+}
+
+/** Changing, removing or creating: what will happen, written only on the button. */
+function ConfirmCard({ chat, m }: { chat: Chat; m: ConfirmMessage }) {
+  const t = useTheme();
+  const s = useStrings();
+  const a = s.chat.act;
+  const c = m.change;
+  const row = (key: string, name: string, right: string, strike = false) => (
+    <View key={key} style={styles.row}>
+      <Text style={{ flex: 1, color: t.text, fontSize: 16, textDecorationLine: strike ? 'line-through' : 'none' }} numberOfLines={2}>
+        {name}
+      </Text>
+      <Text style={{ color: t.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>{right}</Text>
+    </View>
+  );
+  const per100 = (p: { kcal_100g: number; protein_100g: number; fat_100g: number; carbs_100g: number }) =>
+    `${a.per100}: ${kcal(p.kcal_100g)} ${s.u.kcal} · ${s.macros(grams(p.protein_100g), grams(p.fat_100g), grams(p.carbs_100g))}`;
+
+  let body: React.ReactNode;
+  if (c.type === 'edit') {
+    const meal = c.meal !== c.entry.meal ? ` · ${mealLabel(c.entry.meal)} → ${mealLabel(c.meal)}` : ` · ${mealLabel(c.meal)}`;
+    body = (
+      <>
+        <Text style={{ color: t.text, fontSize: 16 }}>{c.entry.name}</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>
+          {`${grams(c.entry.grams)} → ${grams(c.grams)} ${s.u.g} · ${kcal(c.entry.kcal)} → ${kcal(c.kcal)} ${s.u.kcal}${meal}`}
+        </Text>
+      </>
+    );
+  } else if (c.type === 'remove') {
+    // Several entries (a whole meal): each can be kept by a tap before removing the rest.
+    const many = c.entries.length > 1 && m.status === 'ask';
+    body = (
+      <>
+        {many ? <Text style={{ color: t.muted, fontSize: 13 }}>{a.keepHint}</Text> : null}
+        {c.entries.map((e) => {
+          const kept = !!m.keep?.includes(e.id);
+          const text = `${e.name} · ${mealLabel(e.meal).toLowerCase()}`;
+          const right = `${grams(e.grams)} ${s.u.g} · ${kcal(e.kcal)}`;
+          if (!many) return row(e.id, text, right, m.status === 'done' && !kept);
+          return (
+            <Pressable
+              key={e.id}
+              onPress={() => chat.toggleKeep(m, e.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: !kept }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : kept ? 0.5 : 1 })}>
+              <Icon name={kept ? 'circle' : 'checkmark.circle.fill'} glyph={kept ? '○' : '●'} color={kept ? t.muted : t.danger} size={20} />
+              <View style={{ flex: 1 }}>{row(e.id, text, right)}</View>
+            </Pressable>
+          );
+        })}
+      </>
+    );
+  } else if (c.type === 'repeat') {
+    // Each food can be left out by a tap; an amount said otherwise shows old → new.
+    const many = c.entries.length > 1 && m.status === 'ask';
+    const where = a.repeatFrom(mealLabel(c.fromMeal), c.daysAgo) + (c.meal !== c.fromMeal ? ` → ${mealLabel(c.meal)}` : '');
+    body = (
+      <>
+        <Text style={{ color: t.text, fontSize: 16 }}>{where}</Text>
+        {many ? <Text style={{ color: t.muted, fontSize: 13 }}>{a.skipHint}</Text> : null}
+        {c.entries.map((e) => {
+          const skipped = !!m.keep?.includes(e.id);
+          const g = e.newGrams === e.grams ? grams(e.grams) : `${grams(e.grams)} → ${grams(e.newGrams)}`;
+          const right = `${g} ${s.u.g} · ${kcal(e.newKcal)}`;
+          if (!many) return row(e.id, e.name, right);
+          return (
+            <Pressable
+              key={e.id}
+              onPress={() => chat.toggleKeep(m, e.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: !skipped }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : skipped ? 0.5 : 1 })}>
+              <Icon name={skipped ? 'circle' : 'checkmark.circle.fill'} glyph={skipped ? '○' : '●'} color={skipped ? t.muted : t.accent} size={20} />
+              <View style={{ flex: 1 }}>{row(e.id, e.name, right, skipped)}</View>
+            </Pressable>
+          );
+        })}
+      </>
+    );
+  } else if (c.type === 'product') {
+    body = (
+      <>
+        <Text style={{ color: t.text, fontSize: 16 }}>{c.name}</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>{per100(c.per100)}</Text>
+        {c.macrosKcal !== null ? <Text style={{ color: t.warn, fontSize: 13 }}>{a.macrosOff(kcal(c.macrosKcal))}</Text> : null}
+      </>
+    );
+  } else {
+    const values = dishValues(c).per100;
+    body = (
+      <>
+        <Text style={{ color: t.text, fontSize: 16 }}>{c.name}</Text>
+        {c.parts.map((p) => row(p.productId, p.name, `${grams(p.grams)} ${s.u.g}`))}
+        {c.cooked ? <Text style={{ color: t.muted, fontSize: 15 }}>{a.cooked(grams(c.cooked))}</Text> : null}
+        {values ? <Text style={{ color: t.muted, fontSize: 15 }}>{per100(values)}</Text> : null}
+        {c.missing.length ? <Text style={{ color: t.warn, fontSize: 13 }}>{a.missing(c.missing.join(', '))}</Text> : null}
+      </>
+    );
+  }
+
+  const status = m.status === 'done' ? a.done[c.type] : m.status === 'cancelled' ? a.cancelled : m.status === 'gone' ? a.gone : null;
+  return (
+    <Bubble>
+      <Text style={[styles.cardTitle, { color: t.muted }]}>{a.title[c.type]}</Text>
+      {body}
+      {status ? (
+        <View style={styles.savedRow}>
+          {m.status === 'done' ? <Icon name="checkmark.circle" glyph="✓" color={t.ok} size={18} /> : null}
+          <Text style={{ color: m.status === 'done' ? t.ok : t.muted, fontWeight: '600' }}>{status}</Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button title={s.common.cancel} kind="secondary" onPress={() => chat.cancel(m)} style={{ flex: 1 }} />
+          <Button
+            title={
+              (c.type === 'remove' || c.type === 'repeat') && c.entries.length > 1
+                ? (c.type === 'remove' ? a.removeCount : a.repeatCount)(c.entries.length - (m.keep?.length ?? 0))
+                : a.apply[c.type]
+            }
+            kind={c.type === 'remove' ? 'danger' : 'primary'}
+            disabled={(c.type === 'remove' || c.type === 'repeat') && c.entries.length === (m.keep?.length ?? 0)}
+            onPress={() => void chat.confirm(m)}
+            style={{ flex: 1 }}
+          />
+        </View>
       )}
     </Bubble>
   );
@@ -262,6 +394,7 @@ function MessageView({ chat, m, onEdit }: { chat: Chat; m: Message; onEdit: (id:
     );
   }
   if (m.kind === 'items') return <ItemsCard chat={chat} reply={m} />;
+  if (m.kind === 'confirm') return <ConfirmCard chat={chat} m={m} />;
   const reply = chat.messages.find((x): x is ItemsMessage => x.id === m.replyId && x.from === 'bot' && x.kind === 'items');
   return <SearchCard chat={chat} m={m} reply={reply} />;
 }

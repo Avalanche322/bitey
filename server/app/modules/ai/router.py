@@ -6,11 +6,18 @@ from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
 
 from app.core.config import get_settings
 from app.core.deps import SessionDep
+from app.modules.ai import act
 from app.modules.ai.errors import AiUnavailable
 from app.modules.ai.hints import food_names
 from app.modules.ai.journal import remember as _remember
 from app.modules.ai.llm import LlmClient, get_llm_client
-from app.modules.ai.schemas import ParseRequest, ParseResponse, TranscribeResponse
+from app.modules.ai.schemas import (
+    ActRequest,
+    ActResponse,
+    ParseRequest,
+    ParseResponse,
+    TranscribeResponse,
+)
 from app.modules.ai.stt import SpeechLanguage, SttClient, get_stt_client
 from app.modules.auth.deps import CurrentUser
 
@@ -38,6 +45,22 @@ def parse(body: ParseRequest, session: SessionDep, user: CurrentUser, llm: LlmDe
     answer = json.dumps([i.model_dump(exclude_none=True) for i in items], ensure_ascii=False)
     _remember(session, user.id, "parse", body.text, started, output=answer, prompt=prompt)
     return {"items": items}
+
+
+@router.post("/act", response_model=ActResponse)
+def act_on(body: ActRequest, session: SessionDep, user: CurrentUser, llm: LlmDep) -> Any:
+    """What a chat message asks for: log food, change or remove a logged entry (named in
+    `target`, one of `entries`), create a product or a dish. 503 if the model is down or too
+    slow."""
+    started, prompt = time.monotonic(), act.version(llm)
+    try:
+        decision = act.decide(llm, body.text, body.entries)
+    except AiUnavailable as exc:
+        _remember(session, user.id, "act", body.text, started, error=str(exc), prompt=prompt)
+        raise _unavailable(exc) from exc
+    answer = decision.model_dump_json(exclude_none=True)
+    _remember(session, user.id, "act", body.text, started, output=answer, prompt=prompt)
+    return decision.model_dump()
 
 
 @router.post("/transcribe", response_model=TranscribeResponse)

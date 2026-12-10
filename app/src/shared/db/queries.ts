@@ -178,9 +178,19 @@ export async function logItems(db: Db, items: readonly DraftItem[], day: string,
 /** Copy a meal's entries to another day/meal as new entries (snapshots kept as they were). */
 export async function copyMeal(db: Db, fromDay: string, meal: Meal, toDay: string, toMeal: Meal = meal) {
   const entries = (await entriesForDay(db, fromDay)).filter((e) => e.meal === meal);
+  return copyEntries(db, entries, toDay, toMeal);
+}
+
+/**
+ * Entries logged again as new ones on `toDay`, in `toMeal`; `grams` gives some of them another
+ * amount (by entry id), their nutrients scaled from the entry's own snapshot.
+ */
+export async function copyEntries(db: Db, entries: readonly LogEntry[], toDay: string, toMeal: Meal, grams: Record<string, number> = {}) {
   const writes: Write[] = entries.map((e) => {
     const { id: _id, created_at: _c, updated_at: _u, deleted_at: _d, server_seq: _s, ...data } = e;
-    return { table: 'log_entries', draft: { ...data, day: toDay, meal: toMeal, source: 'repeat' } };
+    const g = grams[e.id];
+    const n = g !== undefined && g !== e.grams ? { grams: g, ...rounded(forGrams(entryAsFood(e).per100, g)) } : {};
+    return { table: 'log_entries', draft: { ...data, ...n, day: toDay, meal: toMeal, source: 'repeat' } };
   });
   if (writes.length) await saveAll(db, writes);
   return writes.length;
@@ -207,4 +217,11 @@ export function entryAsFood(e: LogEntry): Food {
       fiber_100g: e.fiber === null ? null : e.fiber * k,
     },
   };
+}
+
+/** A logged entry with another amount or meal; nutrients scale from its own snapshot. */
+export async function changeEntry(db: Db, entry: LogEntry, grams: number, meal: Meal): Promise<void> {
+  const n = rounded(forGrams(entryAsFood(entry).per100, grams));
+  const { id: _i, created_at: _c, updated_at: _u, deleted_at: _d, server_seq: _s, ...data } = entry;
+  await save(db, 'log_entries', { ...data, id: entry.id, meal, grams, kcal: n.kcal, protein: n.protein, fat: n.fat, carbs: n.carbs, fiber: n.fiber });
 }

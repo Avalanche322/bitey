@@ -3,7 +3,8 @@
 Bitey is a personal calorie tracker: an iPhone app (Expo / React Native, offline-first, local SQLite)
 and a FastAPI server on a home laptop (`vivobook-server`, reached over Tailscale). The server keeps
 PostgreSQL, syncs phones, searches Open Food Facts and the web, and runs two local AI models:
-qwen3:4b (Ollama) splits food phrases into items, Whisper small (speaches) turns speech into text.
+qwen3:4b (Ollama) decides what a chat message asks for (log food, change, move or remove an entry,
+create a product or a dish: `/act`) and splits food phrases into items, Whisper small (speaches) turns speech into text.
 The app also works with no server at all («Use without a server»: no account, no sync, phone
 parser and Open Food Facts directly; `local` status in `features/auth`), and can connect one later.
 Languages: Ukrainian (default) and English. More in README.md; design decisions in docs/adr/
@@ -27,7 +28,7 @@ Languages: Ukrainian (default) and English. More in README.md; design decisions 
 | `just server-test -k name` / `just app-test path` | Part of the tests. Server tests use a throwaway Postgres in Docker (`calories-test-db`, port 55432). |
 | `just api-types` | Regenerate `contracts/api/openapi.json` and `app/src/shared/api/schema.d.ts` after changing a server schema. |
 | `just deploy` | Production deploy. Use the `bitey-deploy-server` skill, never run it bare. |
-| `just ps`, `just logs [svc]`, `just users`, `just ai-log <login>`, `just bench` | Production: status, logs, accounts, what the models were asked and answered, the phrase-parsing benchmark. Read-only. |
+| `just ps`, `just logs [svc]`, `just users`, `just ai-log <login>`, `just bench`, `just bench-actions` | Production: status, logs, accounts, what the models were asked and answered, the phrase-parsing and chat-action benchmarks. Read-only. |
 
 Node: `eval "$(fnm env --shell zsh)" && fnm use 24` before npm/npx. Python: `uv run` inside `server/`.
 
@@ -37,7 +38,8 @@ Node: `eval "$(fnm env --shell zsh)" && fnm use 24` before npm/npx. Python: `uv 
 - Run the API locally against the dev database (`calories_dev` in `calories-test-db`) and the app in the browser preview (`.claude/launch.json`: `app-web-local`).
 - Read production over SSH: `ssh vivobook-server "cd traking-calories/infra && docker compose …" </dev/null`. Status, logs, `app.cli` read commands, psql through a heredoc.
 - Set Bitey up from scratch stage by stage (`bitey-setup`), deploy the server and install the app on an iPhone (`bitey-deploy-server`, `bitey-install-iphone`), and check production health (`bitey-prod-check`).
-- Measure the phrase model: `just bench` saves each run to `server/tools/bench-results/` and compares it with the previous one; every row of `ai_requests` stores the prompt version (`model@hash`).
+- Measure the phrase model: `just bench` saves each run to `server/tools/bench-results/` and compares it with the previous one; `just bench-actions` measures `/act` (the action, then the food phrases through it). Every row of `ai_requests` stores the prompt version (`model@hash`).
+- The first step of `/act` (`FIRST_SYSTEM`, the action) is fragile on this 4B model: any change to it, even one more action or a yes/no field, turned corrections into food or removals. Change it only with `just bench-actions` before and after.
 
 ## Rules
 

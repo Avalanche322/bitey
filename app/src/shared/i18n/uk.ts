@@ -2,6 +2,8 @@
 import type { Meal } from '@/shared/domain/types';
 
 type Unit = 'g' | 'ml';
+type Refusal = 'noEntry' | 'notSaid' | 'noChange' | 'tooMuch' | 'noMeal' | 'noSource' | 'noSourceEntry' | 'noProduct' | 'noDish' | 'noDishParts' | 'badCooked';
+type ChangeType = 'edit' | 'remove' | 'repeat' | 'product' | 'dish';
 type WebErrorKey = 'too_many' | 'search_unavailable' | 'model_unavailable' | 'timeout';
 type Warning = 'minor' | 'underweight' | 'rate_capped' | 'deficit_capped' | 'floor' | 'low_carbs';
 
@@ -139,6 +141,37 @@ export const uk = {
     heardNothing: 'Нічого не почув. Спробуйте ще раз ближче до мікрофона.',
     voiceFailed: (message: string) => `Не вдалося розпізнати голос: ${message}`,
     loggedTo: (meal: string, kcal: string) => `Записано: ${meal.toLowerCase()}, ${kcal} ккал.`,
+    /** Changing, removing and creating from the chat (with a server). */
+    act: {
+      title: { edit: 'Змінити запис', remove: 'Видалити', repeat: 'Повторити', product: 'Новий продукт', dish: 'Нова страва' } as Record<ChangeType, string>,
+      apply: { edit: 'Змінити', remove: 'Видалити', repeat: 'Записати', product: 'Створити', dish: 'Створити' } as Record<ChangeType, string>,
+      done: { edit: 'Змінено', remove: 'Видалено', repeat: 'Записано', product: 'Створено', dish: 'Створено' } as Record<ChangeType, string>,
+      cancelled: 'Скасовано',
+      gone: 'Цього запису вже немає',
+      per100: 'на 100 г',
+      macrosOff: (kcal: string) => `Білки, жири й вуглеводи дають ≈${kcal} ккал, а не стільки. Перевірте, чи все почуто правильно.`,
+      keepHint: 'Торкніться запису, щоб лишити його',
+      removeCount: (n: number) => `Видалити (${n})`,
+      /** Where a repeated meal comes from: «Сніданок, учора». */
+      repeatFrom: (meal: string, daysAgo: number) => `${meal}, ${daysAgo === 1 ? 'учора' : daysAgo === 2 ? 'позавчора' : `${daysAgo} дн. тому`}`,
+      skipHint: 'Торкніться продукту, щоб не повторювати його',
+      repeatCount: (n: number) => `Записати (${n})`,
+      cooked: (g: string) => `Готова страва важить ${g} г`,
+      missing: (list: string) => `Немає серед моїх продуктів: ${list}. У страву не ввійдуть: додайте їх і створіть страву ще раз.`,
+      refused: {
+        noEntry: 'Не знайшов такого запису за цей день. Можна торкнутися його в списку й змінити там.',
+        notSaid: 'Не зрозумів, який саме запис. Назвіть продукт, напр. «видали банан» чи «кави було 200 мл».',
+        noChange: 'Тут нічого не змінюється: кількість і прийом ті самі.',
+        tooMuch: 'Така кількість не схожа на правду, мабуть, недочув. Скажіть ще раз або змініть запис у списку.',
+        noMeal: 'Не зрозумів, який прийом повторити. Скажіть, напр., «повтори вчорашній сніданок».',
+        noSource: 'Того дня цей прийом їжі порожній, нема чого повторити.',
+        noSourceEntry: 'У тому прийомі не знайшов продукту, кількість якого треба змінити. Повторіть без змін і змініть запис у списку.',
+        noProduct: 'Щоб створити продукт, скажіть назву й калорійність, напр. «створи продукт хумус, 166 ккал, білки 8, жири 10, вуглеводи 14».',
+        noDish: 'Щоб створити страву, скажіть назву й продукти з грамами, напр. «створи страву канапка: хліб 30 г, сир 20 г».',
+        noDishParts: 'Жодного з цих продуктів немає серед моїх. Додайте їх, тоді створіть страву.',
+        badCooked: 'Вага готової страви не схожа на вагу продуктів, мабуть, недочув. Скажіть ще раз або створіть страву у формі.',
+      } as Record<Refusal, string>,
+    },
   },
   web: {
     errors: {

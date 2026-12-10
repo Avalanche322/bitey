@@ -2645,6 +2645,53 @@
         ]
       }
     },
+    "/api/v1/act": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Act On",
+        "description": "What a chat message asks for: log food, change or remove a logged entry (named in\n`target`, one of `entries`), create a product or a dish. 503 if the model is down or too\nslow.",
+        "operationId": "act_on_api_v1_act_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/transcribe": {
       "post": {
         "tags": [
@@ -2806,6 +2853,208 @@
   },
   "components": {
     "schemas": {
+      "ActRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "entries": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Entries",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ActRequest"
+      },
+      "ActResponse": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "add_food",
+              "edit_entry",
+              "remove_entry",
+              "repeat_meal",
+              "new_product",
+              "new_dish"
+            ],
+            "title": "Action"
+          },
+          "meal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "snack"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meal"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "kg",
+                  "ml",
+                  "l",
+                  "pcs",
+                  "portion"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "grams_each": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams Each"
+          },
+          "days_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Ago"
+          },
+          "from_meal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "snack"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Meal"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RepeatChangeRead"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductValuesRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dish_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish Name"
+          },
+          "cooked_weight_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooked Weight G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "meal",
+          "items",
+          "target",
+          "qty",
+          "unit",
+          "grams_each",
+          "days_ago",
+          "from_meal",
+          "changes",
+          "product",
+          "dish_name",
+          "cooked_weight_g"
+        ],
+        "title": "ActResponse",
+        "description": "What the message asks for. Fields the action does not use are null (items empty)."
+      },
       "AdoptPortion": {
         "properties": {
           "name": {
@@ -4762,6 +5011,60 @@
         "type": "object",
         "title": "ProductUpdate"
       },
+      "ProductValuesRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kcal_100g": {
+            "type": "number",
+            "title": "Kcal 100G"
+          },
+          "protein_100g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein 100G"
+          },
+          "fat_100g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fat 100G"
+          },
+          "carbs_100g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carbs 100G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kcal_100g",
+          "protein_100g",
+          "fat_100g",
+          "carbs_100g"
+        ],
+        "title": "ProductValuesRead"
+      },
       "ProfileCreate": {
         "properties": {
           "id": {
@@ -5814,6 +6117,76 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "RepeatChangeRead": {
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "old_qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Qty"
+          },
+          "qty": {
+            "type": "number",
+            "title": "Qty"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "kg",
+                  "ml",
+                  "l",
+                  "pcs",
+                  "portion"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "grams_each": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams Each"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "old_qty",
+          "qty",
+          "unit",
+          "grams_each"
+        ],
+        "title": "RepeatChangeRead",
+        "description": "Another amount for one food of a repeated meal: named in `target`, or found by the amount\nit had (`old_qty`, in `unit`) when no food was named."
       },
       "SyncChange": {
         "properties": {

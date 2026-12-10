@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base, check_in, utcnow
 
 # web: «Шукати в інтернеті» (docs/adr/0010-web-search.md), the query and what was found
-AI_KINDS = ("parse", "transcribe", "web")
+AI_KINDS = ("parse", "transcribe", "web", "act")
 
 
 class AiRequest(Base):

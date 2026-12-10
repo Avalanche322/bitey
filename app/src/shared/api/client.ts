@@ -62,6 +62,8 @@ export type WebFind = Schemas['WebFind'];
 
 export type WebSearchResponse = Schemas['WebSearchResponse'];
 
+export type ActResponse = Schemas['ActResponse'];
+
 export type WebSearchError = NonNullable<WebSearchResponse['error']>;
 
 const TIMEOUT_MS = 15_000;
@@ -134,9 +136,13 @@ export function createApi(config: ServerConfig, fetchImpl: Fetch = fetch) {
     /** «Шукати в інтернеті» by a name or a barcode. Nothing is saved: the user checks a find first. */
     webSearch: (what: { q: string } | { barcode: string }) =>
       request<WebSearchResponse>('/api/v1/catalog/web', { method: 'POST', body: JSON.stringify(what) }, WEB_TIMEOUT_MS),
-    /** Split a phrase into foods with the server's LLM. Fails with 503 or a timeout. */
-    parse: (text: string) =>
-      request<Schemas['ParseResponse']>('/api/v1/parse', { method: 'POST', body: JSON.stringify({ text }) }, PARSE_TIMEOUT_MS),
+    /**
+     * What a chat message asks for, decided by the server's LLM: log food, change or remove a
+     * logged food (named in `target`), create a product or a dish. Fails with 503 or a timeout.
+     */
+    /** What a chat message asks for; `entries`: the names of the day's entries it may change. */
+    act: (text: string, entries: string[]) =>
+      request<ActResponse>('/api/v1/act', { method: 'POST', body: JSON.stringify({ text, entries }) }, PARSE_TIMEOUT_MS),
     /** Speech to text, heard in the app's language. `uri` is a local recording (m4a). */
     transcribe: (uri: string) => {
       const body = new FormData();

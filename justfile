@@ -143,6 +143,12 @@ bench:
     python3 server/tools/bench_compare.py "$out"
     rm -f "$out"
 
+# The chat's model (/act): actions and food phrases on the real model (~40 min)
+[group('prod')]
+bench-actions:
+    ssh {{ host }} "cd {{ remote }}/infra && docker compose exec -T api sh -c 'cat > /tmp/bench_food.py'" < server/tools/bench.py
+    ssh {{ host }} "cd {{ remote }}/infra && docker compose exec -T api python -" < server/tools/bench_actions.py
+
 # What a user said to the models and what came back: just ai-log <username> [--limit 30]
 [group('prod')]
 ai-log username *args:

@@ -12,7 +12,7 @@ Repository: `traking-calories`. The app speaks English and Ukrainian: pick one i
 
 ## What, why, for whom
 
-**What.** An iPhone app (Expo / React Native) with its own local database. It works on its own, or together with a small FastAPI server on a home laptop. The server keeps everyone's data in PostgreSQL, syncs the phones, searches the Open Food Facts catalogue and runs two small AI models locally: one to understand food phrases and one to turn speech into text.
+**What.** An iPhone app (Expo / React Native) with its own local database. It works on its own, or together with a small FastAPI server on a home laptop. The server keeps everyone's data in PostgreSQL, syncs the phones, searches the Open Food Facts catalogue and runs two small AI models locally: one to understand chat messages (food to log, or a change to the diary) and one to turn speech into text.
 
 **Why.** Popular trackers either want a subscription, show ads, send your diary to someone else's cloud, or make you dig through menus for every apple. Bitey aims for the opposite:
 - logging a meal should take one sentence, typed or spoken;
@@ -47,7 +47,7 @@ The first screen asks how: sign in to your server, or **Use without a server**.
 |---|---|---|
 | What you need | The app on the iPhone | The app, plus the server (Docker on an always-on machine) and Tailscale |
 | Account and sync | No account; the diary lives only on this phone | Account on your server; phones sync, data is backed up daily |
-| Typed phrase | Rule-based parser on the phone | Local LLM on the server (qwen3:4b), the phone's parser when the server is out of reach |
+| Chat message | Food only, by the rule-based parser on the phone | Local LLM on the server (qwen3:4b): food, or a change to the diary (see below); the phone's parser when the server is out of reach |
 | Voice (**Dictate**) | — (the iOS keyboard's own dictation still works) | Whisper on the server |
 | Open Food Facts search and barcode | Directly from the phone | Through the server, cached and shared |
 | **Search the web** | — | SearXNG on the server |
@@ -64,7 +64,7 @@ With a server, the phone still writes to its own SQLite first, so logging never 
 | | Online (home server reachable) | Offline (no server, internet available) | No network at all |
 |---|---|---|---|
 | Diary, goals, own and shared foods | ✓, synced | ✓, synced later | ✓, synced later |
-| Typed phrase («2 яйця і сирник») | Local LLM on the server (qwen3:4b via Ollama) | Rule-based parser on the phone | Rule-based parser on the phone |
+| Chat message («2 яйця і сирник», «кави було 200 мл») | Local LLM on the server (qwen3:4b via Ollama): food or a change to the diary | Rule-based parser on the phone, food only | Rule-based parser on the phone, food only |
 | Voice (**Dictate**) | Whisper on the server | — (the iOS keyboard's own dictation still works) | — (the iOS keyboard's own dictation still works) |
 | Open Food Facts search and barcode | Through the server, cached and shared | Directly from the phone, same rules and limits | — (own foods only) |
 | **Search the web** (web search) | ✓ (SearXNG on the server) | — | — |
@@ -72,6 +72,21 @@ With a server, the phone still writes to its own SQLite first, so logging never 
 - **Online** means the phone reaches the server over Tailscale. The server is never exposed to the internet.
 - **Offline** kicks in automatically when the server cannot be reached: a network error or timeout, not a server that answered with an error. The phone uses a local phrase parser and asks Open Food Facts itself. The chat says so: “The server is unreachable — parsed the phrase on the phone, without the model”.
 - **No network**: everything you already know (your foods, the shared base, recent entries) works; new products from the catalogue wait until you are back online.
+
+## What the chat understands
+
+With the server, the model first decides what a message asks for, then reads what that needs (`POST /api/v1/act`, two calls to the model):
+
+| Message | What happens |
+|---|---|
+| «на обід борщ і хліб» | Food to log: products, amounts and calories, saved on **Log**. |
+| «ні, яєць було два», «кава була 200 мл» | Another amount for an entry of the day. |
+| «перенеси яблуко на перекус» | The entry moves to another meal. |
+| «прибери банан з перекусу», «видали все з обіду» | One entry, or a whole meal, is removed (tap an entry to keep it). |
+| «створи продукт хумус, 166 ккал, білки 8, жири 10, вуглеводи 14» | A new product, values per 100 g. |
+| «нова страва омлет: три яйця, молоко 50 мл» | A new dish from my products; the missing ones are listed. |
+
+Everything but logging food shows a card first and changes nothing until it is confirmed. The model only names an entry of the day the phone sent, and the phone checks the rest: the food must be in the message, the amount believable, the products mine. Without the server the chat only logs food. Food takes about 20–40 s (two steps), a change 10–20 s; the first message after a long pause can take a minute while the model reads its prompt.
 
 ## Why this design
 
@@ -103,6 +118,7 @@ just deploy                   # deploy to the server
 just logs                     # API logs (just logs ollama whisper)
 just ai-log <login>           # what was sent to the models and what they answered
 just bench                    # phrase parsing benchmark (~10 min)
+just bench-actions            # the chat's actions and food phrases on the real model (~40 min)
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on every push to `main` and on pull requests.
@@ -114,7 +130,7 @@ The stack (`infra/docker-compose.yml`, Compose project `calories`):
 - `db` — Postgres 17;
 - `api` — FastAPI; migrations run at startup;
 - `backup` — daily `pg_dump`, kept for 14 days;
-- `ollama` — qwen3:4b, phrase parsing;
+- `ollama` — qwen3:4b, chat messages and phrase parsing;
 - `whisper` — Whisper small, voice;
 - `searxng` — metasearch for **Search the web**, no ports exposed.
 

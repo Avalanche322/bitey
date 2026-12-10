@@ -10,8 +10,8 @@ import { Alert, Text } from 'react-native';
 
 import { forGrams, rounded } from '@/shared/domain/calc';
 import { MEALS, type LogEntry, type Meal } from '@/shared/domain/types';
-import { entryAsFood } from '@/shared/db/queries';
-import { getById, save, softDelete } from '@/shared/db/repo';
+import { changeEntry, entryAsFood } from '@/shared/db/queries';
+import { getById, softDelete } from '@/shared/db/repo';
 import { AmountInput } from '@/features/foods/amount-input';
 import { changeEntryParts, cookedFor, dishParts, entryParts, saveEntryAsDish, variantPer100 } from '@/features/foods/dish-variant';
 import { Ingredients, type IngredientForm } from '@/features/foods/ingredients';
@@ -84,8 +84,7 @@ function EntryForm({ entry }: { entry: LogEntry }) {
       const name = rename ? s.dishVariant.onceName(entry.name_snapshot) : undefined;
       await changeEntryParts(db, entry, { items, cooked: cookedG, grams: g, meal, name });
     } else {
-      const { id: _i, created_at: _c, updated_at: _u, deleted_at: _d, server_seq: _s, ...data } = entry;
-      await save(db, 'log_entries', { ...data, id: entry.id, meal, grams: g, kcal: n.kcal, protein: n.protein, fat: n.fat, carbs: n.carbs, fiber: n.fiber });
+      await changeEntry(db, entry, g, meal);
     }
     goBack('/');
   };
