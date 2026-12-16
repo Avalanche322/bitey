@@ -29,6 +29,7 @@ services:
       additional_contexts:
         contracts: ../contracts
     restart: unless-stopped
+    init: true  # reaps the model warm-up started by docker-entrypoint.sh
     depends_on:
       db:
         condition: service_healthy
